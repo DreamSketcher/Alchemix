@@ -171,7 +171,7 @@ func _build_experiments_list(vbox: VBoxContainer) -> void:
 		replay_btn.text = GameSession.loc.t("book_btn_replay")
 		UITheme.apply_button_style(replay_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 40)
 		replay_btn.pressed.connect(func() -> void:
-			GameSession.replay_logged_experiment_into_crucible(eid)
+			GameSession.load_experiment_into_composer(eid)
 			navigate_requested.emit("laboratory")
 		)
 		cv.add_child(replay_btn)

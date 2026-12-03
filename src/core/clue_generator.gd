@@ -7,7 +7,7 @@ extends RefCounted
 
 static func generate_clues_and_notes(
 	goal: Dictionary,
-	constraints: Dictionary,
+	_constraints: Dictionary,
 	analysis: Dictionary,
 	properties_by_id: Dictionary,
 	ingredients_by_id: Dictionary

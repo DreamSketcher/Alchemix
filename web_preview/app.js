@@ -1,17 +1,16 @@
 import {
-  DeterministicRng,
   StateCanonicalizer,
   MixtureState,
-  RuleEngine,
   CombinationSolver,
-  WorldValidator,
   SeedGenerator,
+  PuzzleGenerator,
   DiscoveryManager,
   ExperimentManager,
+  PuzzleManager,
   SaveManager,
 } from "./engine.js";
 
-const SAVE_KEY = "alchemix_savegame_v1";
+const SAVE_KEY = "alchemix_savegame_v2";
 
 const state = {
   catalogs: null,
@@ -19,28 +18,36 @@ const state = {
   activeScreen: "main_menu",
   bookTab: "discoveries",
   encTab: "substances",
+  labCatFilter: "all",
+  ordersTypeFilter: "all",
+  selectedGraphNode: "",
   seedDraft: "48291",
   world: null,
   solver: new CombinationSolver(16),
   experimentMgr: new ExperimentManager(),
   discoveryMgr: new DiscoveryManager(),
+  puzzleMgr: new PuzzleManager(),
+  plannedSequence: [],
+  lastRunOutcome: null,
   usageCounts: {},
   synthesizedSamples: [],
   discoveredProperties: {},
   difficulty: {
     adaptive_hints_enabled: true,
-    current_level: 0,
-    experiments_since_discovery: 0,
-    failed_hypotheses_count: 0,
-    hints_used_count: 0,
-    last_discovery_unix: 0,
-    cooldown_remaining: 0,
+    current_level: 1,
   },
-  lastStepReport: null,
   feedback: null,
   flashEnergy: 0,
   animFrameId: null,
 };
+
+function esc(raw) {
+  return String(raw ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+}
 
 async function loadCatalogs() {
   const [worldConfig, propsDoc, ingsDoc, catsDoc, balance, ru, en] = await Promise.all([
@@ -76,6 +83,7 @@ async function loadCatalogs() {
     propertyCategories: propsDoc.categories,
     ingredientsList: ingsDoc.ingredients,
     ingredientsById,
+    ingredientCategories: ingsDoc.categories || {},
     baseIds,
     allIds,
     reactionCategoriesList: catsDoc.categories,
@@ -95,38 +103,60 @@ function t(key, params = {}) {
 
 function propName(id) {
   const p = state.catalogs.propertiesById[id];
-  if (!p) return id;
-  return p[`name_${state.locale}`] || p.name || id;
+  return p ? p[`name_${state.locale}`] || p.name || id : id;
 }
 
 function propDesc(id) {
   const p = state.catalogs.propertiesById[id];
-  if (!p) return "";
-  return p[`description_${state.locale}`] || p.description_ru || "";
+  return p ? p[`description_${state.locale}`] || p.description_ru || "" : "";
 }
 
 function ingName(id) {
   const ing = state.catalogs.ingredientsById[id];
-  if (!ing) return id;
-  return ing[`name_${state.locale}`] || ing.name || id;
+  return ing ? ing[`name_${state.locale}`] || ing.name || id : id;
 }
 
 function ingDesc(id) {
   const ing = state.catalogs.ingredientsById[id];
-  if (!ing) return "";
-  return ing[`description_${state.locale}`] || ing.description_ru || "";
+  return ing ? ing[`description_${state.locale}`] || ing.description_ru || "" : "";
 }
 
 function propCatName(catId) {
   const c = state.catalogs.propertyCategories[catId];
-  if (!c) return catId;
-  return c[`name_${state.locale}`] || c.name || catId;
+  return c ? c[`name_${state.locale}`] || c.name || catId : catId;
+}
+
+function ingCatName(catId) {
+  const c = state.catalogs.ingredientCategories[catId];
+  return c ? c[`name_${state.locale}`] || c.name || catId : catId;
 }
 
 function reactCatName(catId) {
   const c = state.catalogs.reactionCategoriesById[catId];
-  if (!c) return t(`cat_${catId}`);
-  return c[`name_${state.locale}`] || c.name || catId;
+  return c ? c[`name_${state.locale}`] || c.name || catId : t(`cat_${catId}`);
+}
+
+function formatDiagnostic(diag) {
+  switch (diag.code) {
+    case "target_property_met":
+      return t("diag_met", { prop: propName(diag.property) });
+    case "property_lost":
+      return t("diag_lost", { prop: propName(diag.property) });
+    case "target_property_missing":
+      return t("diag_missing", { prop: propName(diag.property) });
+    case "forbidden_property_present":
+      return t("diag_forbidden", { prop: propName(diag.property) });
+    case "unwanted_instability":
+      return t("diag_instability");
+    case "max_operations_exceeded":
+      return t("diag_ops_exceeded", { used: diag.used, max: diag.max });
+    case "required_category_missing":
+      return t("diag_cat_missing", { cat: ingCatName(diag.category) });
+    case "puzzle_solved":
+      return t("diag_solved");
+    default:
+      return diag.detail || diag.code;
+  }
 }
 
 function seedIntrinsicResearch() {
@@ -145,530 +175,181 @@ function seedIntrinsicResearch() {
 }
 
 function createNewWorld(seedInput) {
-  const { worldConfig, balance, propertiesList, ingredientsList, ingredientsById, allIds } =
+  const { worldConfig, balance, propertiesList, propertiesById, ingredientsList, ingredientsById, baseIds, allIds } =
     state.catalogs;
 
   state.world = SeedGenerator.generateWorld(
     seedInput,
-    worldConfig.generator_version,
+    worldConfig.generator_version || "2.0.0",
     propertiesList,
     ingredientsList,
     worldConfig,
     balance
   );
-  state.seedDraft = state.world.seed;
+
+  const generatedPuzzles = PuzzleGenerator.generateCampaignPuzzles(
+    state.world,
+    propertiesById,
+    ingredientsById,
+    baseIds,
+    worldConfig,
+    balance
+  );
+
   state.solver.clearCache();
   state.solver.resetCancel();
-  state.discoveryMgr.configure(balance.discovery);
   state.discoveryMgr.clear();
+  state.discoveryMgr.configure(balance.discovery || {});
   state.experimentMgr.resetAll();
   state.experimentMgr.configure(state.world, ingredientsById, worldConfig);
+  state.puzzleMgr.configureCampaign(generatedPuzzles, balance.puzzles || {});
 
   state.usageCounts = {};
   for (const id of allIds) state.usageCounts[id] = 0;
   state.synthesizedSamples = [];
   seedIntrinsicResearch();
-
-  state.difficulty = {
-    adaptive_hints_enabled: state.difficulty.adaptive_hints_enabled,
-    current_level: 0,
-    experiments_since_discovery: 0,
-    failed_hypotheses_count: 0,
-    hints_used_count: 0,
-    last_discovery_unix: Math.floor(Date.now() / 1000),
-    cooldown_remaining: 0,
-  };
-  state.lastStepReport = null;
+  state.plannedSequence = [];
+  state.lastRunOutcome = null;
   state.feedback = null;
-  saveProgress();
+  state.selectedGraphNode = "";
+
+  persistState();
 }
 
-function saveProgress() {
-  if (!state.world) return { ok: false };
+function persistState() {
+  if (!state.world) return;
   const payload = SaveManager.buildPayload(
     state.world,
     state.experimentMgr.getExperiments(),
     state.discoveryMgr.serializeAll(),
-    { usage_counts: { ...state.usageCounts }, synthesized_samples: structuredClone(state.synthesizedSamples) },
-    structuredClone(state.discoveredProperties),
-    { ...state.difficulty },
-    { adaptive_hints: state.difficulty.adaptive_hints_enabled, locale: state.locale }
+    {
+      usage_counts: state.usageCounts,
+      synthesized_samples: state.synthesizedSamples,
+    },
+    { discovered_properties: state.discoveredProperties },
+    state.difficulty,
+    {
+      adaptive_hints: state.difficulty.adaptive_hints_enabled,
+      locale: state.locale,
+    },
+    state.puzzleMgr.toDict()
   );
-  return SaveManager.saveAtomicToStorage(window.localStorage, payload, SAVE_KEY);
+  SaveManager.saveAtomicToStorage(localStorage, payload, SAVE_KEY);
 }
 
-function loadSavedWorld() {
-  const loaded = SaveManager.loadWithBackupRecoveryFromStorage(window.localStorage, SAVE_KEY);
-  if (!loaded.ok) return loaded;
-  const data = loaded.data;
-  const { worldConfig, balance, propertiesList, ingredientsList, ingredientsById } = state.catalogs;
+function restoreFromSaved() {
+  const loaded = SaveManager.loadWithBackupRecoveryFromStorage(localStorage, SAVE_KEY);
+  if (!loaded.ok) return false;
+  const d = loaded.data;
+  const { worldConfig, balance, propertiesById, ingredientsById, baseIds } = state.catalogs;
 
-  if (Array.isArray(data.world?.rules) && data.world.rules.length > 0) {
-    state.world = structuredClone(data.world);
-  } else {
-    state.world = SeedGenerator.generateWorld(
-      data.world.seed,
-      data.world.generator_version,
-      propertiesList,
-      ingredientsList,
-      worldConfig,
-      balance
-    );
-  }
-  state.seedDraft = state.world.seed;
-  state.locale = data.settings?.locale || state.locale;
+  state.world = d.world;
+  if (d.settings?.locale) state.locale = d.settings.locale;
+  state.difficulty.adaptive_hints_enabled = d.settings?.adaptive_hints ?? true;
+
+  const generatedPuzzles = PuzzleGenerator.generateCampaignPuzzles(
+    state.world,
+    propertiesById,
+    ingredientsById,
+    baseIds,
+    worldConfig,
+    balance
+  );
+
   state.solver.clearCache();
   state.experimentMgr.resetAll();
   state.experimentMgr.configure(state.world, ingredientsById, worldConfig);
-  state.experimentMgr.restoreExperiments(data.experiments || []);
-  state.discoveryMgr.configure(balance.discovery);
-  state.discoveryMgr.restoreFromArray(data.discoveries || []);
-  state.usageCounts = { ...(data.inventory?.usage_counts || {}) };
-  state.synthesizedSamples = structuredClone(data.inventory?.synthesized_samples || []);
+  state.experimentMgr.restoreExperiments(d.experiments || []);
+  state.discoveryMgr.configure(balance.discovery || {});
+  state.discoveryMgr.restoreFromArray(d.discoveries || []);
+  state.puzzleMgr.configureCampaign(generatedPuzzles, balance.puzzles || {});
+  state.puzzleMgr.restoreFromDict(d.puzzles || {});
+
+  state.usageCounts = d.inventory?.usage_counts || {};
+  state.synthesizedSamples = d.inventory?.synthesized_samples || [];
   seedIntrinsicResearch();
-  Object.assign(state.discoveredProperties, structuredClone(data.research || {}));
-  Object.assign(state.difficulty, data.difficulty || {});
-  state.difficulty.adaptive_hints_enabled = Boolean(data.settings?.adaptive_hints ?? true);
-  state.lastStepReport = null;
-  state.feedback = loaded.recovered_from_backup
-    ? {
-        color: "#f59e0b",
-        text:
-          state.locale === "ru"
-            ? "Основное сохранение было повреждено — прогресс восстановлен из резервной копии!"
-            : "Primary save was corrupted — progress automatically restored from backup!",
-      }
-    : null;
-  return loaded;
+  if (d.research?.discovered_properties) {
+    Object.assign(state.discoveredProperties, d.research.discovered_properties);
+  }
+  state.plannedSequence = [];
+  state.lastRunOutcome = null;
+  return true;
 }
 
-function generateHint(explicitRequest = true) {
-  const diffBal = state.catalogs.balance.difficulty;
-  const maxLvl = diffBal.max_hint_level ?? 4;
-
-  if (!state.difficulty.adaptive_hints_enabled && !explicitRequest) {
-    return { available: false, level: 0, text: t("hint_disabled") };
-  }
-
-  let level = state.difficulty.current_level;
-  if (explicitRequest) {
-    level = Math.min(maxLvl, Math.max(1, level + 1));
-    state.difficulty.current_level = level;
-  }
-  if (level <= 0) {
-    return { available: false, level: 0, text: t("hint_level_0") };
-  }
-
-  const knownProps = Object.keys(state.discoveredProperties);
-  let candidateRule = state.world.rules.find(
-    (r) =>
-      !state.discoveryMgr.isRuleKnownOrObserved(r.input_property, r.reagent) &&
-      knownProps.includes(r.input_property) &&
-      (!r.required_property || knownProps.includes(r.required_property))
-  );
-  if (!candidateRule) {
-    candidateRule = state.world.rules.find(
-      (r) => !state.discoveryMgr.isRuleKnownOrObserved(r.input_property, r.reagent)
-    );
-  }
-  if (!candidateRule) {
-    return {
-      available: true,
-      level,
-      text:
-        state.locale === "ru"
-          ? "Все правила этого мира уже открыты!"
-          : "All rules in this world have been discovered!",
-    };
-  }
-
-  state.difficulty.hints_used_count++;
-  const inProp = candidateRule.input_property;
-  const reagent = candidateRule.reagent;
-  const outProp = candidateRule.output_property;
-  const inCat = state.catalogs.propertiesById[inProp]?.category || "matter";
-  const outCat = state.catalogs.propertiesById[outProp]?.category || "energy";
-  const isRu = state.locale === "ru";
-  let text = "";
-
-  if (level === 1) {
-    text = isRu
-      ? `Уровень 1 • Категория: изучите вещества со свойствами категории «${propCatName(inCat)}» — там скрыта неоткрытая реакция.`
-      : `Level 1 • Category: investigate substances with '${propCatName(inCat)}' properties — an undiscovered reaction awaits.`;
-  } else if (level === 2) {
-    text = isRu
-      ? `Уровень 2 • Реагент: попробуйте добавить реагент «${ingName(reagent)}» к смесям со свойствами категории «${propCatName(inCat)}».`
-      : `Level 2 • Reagent: try adding '${ingName(reagent)}' to mixtures carrying '${propCatName(inCat)}' properties.`;
-  } else if (level === 3) {
-    state.discoveryMgr.markSpoilerHintUsed(inProp, reagent);
-    text = isRu
-      ? `Уровень 3 • Направление: свойство «${propName(inProp)}» способно превратиться в новое свойство категории «${propCatName(outCat)}».`
-      : `Level 3 • Direction: property '${propName(inProp)}' can transform into a '${propCatName(outCat)}' property.`;
-  } else {
-    state.discoveryMgr.markSpoilerHintUsed(inProp, reagent);
-    const pathRes = state.solver.findPathToProperty(
-      outProp,
-      state.world,
-      state.catalogs.ingredientsById,
-      state.catalogs.baseIds,
-      state.catalogs.allIds,
-      { max_depth: 3, max_states: 3500 }
-    );
-    if (pathRes.found && pathRes.sequence.length > 0) {
-      const startBase = ingName(pathRes.initial_ingredient);
-      const firstReag = ingName(pathRes.sequence[0]);
-      text = isRu
-        ? `Уровень 4 • Часть пути: начните с вещества «${startBase}», добавьте «${firstReag}»${
-            pathRes.sequence.length > 1
-              ? ` и продолжите цепочку ещё ${pathRes.sequence.length - 1} шагом(ами)`
-              : ` и проследите за свойством «${propName(inProp)}»`
-          }.`
-        : `Level 4 • Partial Path: begin with '${startBase}', add '${firstReag}'${
-            pathRes.sequence.length > 1
-              ? `, then continue for ${pathRes.sequence.length - 1} more step(s)`
-              : ` and observe '${propName(inProp)}'`
-          }.`;
-    } else {
-      text = isRu
-        ? `Уровень 4 • Наводка: соедините свойство «${propName(inProp)}» с реагентом «${ingName(reagent)}».`
-        : `Level 4 • Partial Solution: combine '${propName(inProp)}' with '${ingName(reagent)}'.`;
-    }
-  }
-  saveProgress();
-  return { available: true, level, text };
+function peekSavedSummary() {
+  const loaded = SaveManager.loadWithBackupRecoveryFromStorage(localStorage, SAVE_KEY);
+  if (!loaded.ok) return { exists: false };
+  const p = loaded.data.progress || {};
+  return {
+    exists: true,
+    seed: loaded.data.world.seed,
+    experiments: p.experiments_count || 0,
+    discoveries: p.discoveries_count || 0,
+    solved: p.solved_puzzles_count || 0,
+    totalPuzzles: p.total_puzzles_count || 20,
+  };
 }
 
-function escapeHtml(s) {
-  return String(s)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
-}
-
-function navigate(screenId) {
-  state.activeScreen = screenId;
-  if (screenId !== "main_menu" && !state.world) {
-    const saved = loadSavedWorld();
-    if (!saved.ok) {
-      createNewWorld(state.catalogs.worldConfig.default_seed);
-    }
+// --- Recipe Sequence Composer Actions ---
+function addIngredientToComposer(ingId) {
+  const activeOrder = state.puzzleMgr.getActivePlayerView();
+  const hardMax = state.catalogs.worldConfig.max_experiment_components || 6;
+  const orderMax = activeOrder?.constraints?.max_operations ?? hardMax;
+  const limit = Math.min(hardMax, orderMax);
+  if (state.plannedSequence.length >= limit) {
+    state.feedback = { type: "warn", text: t("err_max_components", { max: limit }) };
+    render();
+    return;
   }
-  renderApp();
+  state.plannedSequence.push(ingId);
+  state.feedback = null;
+  render();
 }
 
-function renderChrome() {
-  document.getElementById("header-subtitle").textContent = t("app_subtitle");
-  const seedPill = document.getElementById("header-seed-pill");
-  seedPill.textContent = state.world ? `Seed: ${state.world.seed}` : "Seed: —";
-  const langBtn = document.getElementById("quick-lang-btn");
-  langBtn.textContent = state.locale.toUpperCase();
-
-  const navItems = [
-    ["main_menu", "⚗", "nav_menu"],
-    ["laboratory", "🧪", "nav_lab"],
-    ["discovery_book", "📖", "nav_book"],
-    ["encyclopedia", "✦", "nav_encyclopedia"],
-    ["world_info", "🌐", "nav_world"],
-    ["settings", "⚙", "nav_settings"],
-  ];
-  const navEl = document.getElementById("bottom-nav");
-  navEl.innerHTML = navItems
-    .map(
-      ([id, ico, key]) => `
-      <button type="button" class="nav-btn ${state.activeScreen === id ? "active" : ""}" data-nav="${id}">
-        <span class="nav-ico">${ico}</span>
-        <span>${escapeHtml(t(key))}</span>
-      </button>
-    `
-    )
-    .join("");
-  navEl.querySelectorAll("[data-nav]").forEach((btn) => {
-    btn.addEventListener("click", () => navigate(btn.dataset.nav));
-  });
+function removeComposerSlot(idx) {
+  state.plannedSequence.splice(idx, 1);
+  render();
 }
 
-function renderMainMenu(container) {
-  const peek = SaveManager.loadWithBackupRecoveryFromStorage(window.localStorage, SAVE_KEY);
-  const presets = state.catalogs.worldConfig.preset_seeds || ["48291"];
-
-  container.innerHTML = `
-    <section class="card card-gold">
-      <h1 class="section-title" style="font-size:1.35rem;color:var(--gold);">${escapeHtml(t("app_title"))}</h1>
-      <p class="muted-text" style="color:var(--text);">${escapeHtml(t("app_subtitle"))}</p>
-      <p class="muted-text">
-        ${
-          state.locale === "ru"
-            ? "Каждый Seed детерминированно создаёт уникальную таблицу скрытых правил. Исследуйте свойства веществ, изолируйте гипотезы и подтверждайте законы мира."
-            : "Every Seed deterministically generates a unique table of hidden transformation rules. Experiment, isolate variables, and confirm the laws of your world."
-        }
-      </p>
-    </section>
-
-    <section class="card">
-      ${
-        peek.ok
-          ? `
-        <p class="muted-text" style="color:var(--text);">
-          ${escapeHtml(
-            t("menu_saved_summary", {
-              seed: peek.data.world.seed,
-              exp: peek.data.progress.experiments_count,
-              disc: peek.data.progress.discoveries_count,
-            })
-          )}
-        </p>
-        <button type="button" class="btn btn-primary" id="btn-continue-save">${escapeHtml(t("menu_continue"))}</button>
-      `
-          : `<p class="muted-text">${escapeHtml(t("menu_no_save"))}</p>`
-      }
-    </section>
-
-    <section class="card">
-      <h2 class="section-title">${escapeHtml(t("menu_seed_label"))}</h2>
-      <div class="row">
-        <input type="text" id="seed-input" class="seed-input" value="${escapeHtml(state.seedDraft)}" placeholder="${escapeHtml(t("menu_seed_placeholder"))}" maxlength="128" />
-        <button type="button" class="btn" id="btn-random-seed">${escapeHtml(t("menu_random_seed"))}</button>
-      </div>
-      <div class="muted-text">${escapeHtml(t("menu_presets"))}</div>
-      <div class="flow">
-        ${presets
-          .map(
-            (p) =>
-              `<button type="button" class="btn btn-sm" data-preset="${escapeHtml(p)}">${escapeHtml(p)}</button>`
-          )
-          .join("")}
-      </div>
-      <button type="button" class="btn btn-success" id="btn-start-world">${escapeHtml(t("menu_new_world"))}</button>
-    </section>
-  `;
-
-  const inputEl = container.querySelector("#seed-input");
-  inputEl.addEventListener("input", () => {
-    state.seedDraft = inputEl.value;
-  });
-
-  container.querySelector("#btn-random-seed").addEventListener("click", () => {
-    const words = ["AETHER", "SOLAR", "IGNIS", "PRIMA", "VITRIOL", "ASTRAL", "QUARTZ"];
-    const w = words[Math.floor(Math.random() * words.length)];
-    const n = 100 + Math.floor(Math.random() * 900);
-    state.seedDraft = `${w}-${n}`;
-    inputEl.value = state.seedDraft;
-  });
-
-  container.querySelectorAll("[data-preset]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.seedDraft = btn.dataset.preset;
-      inputEl.value = state.seedDraft;
-    });
-  });
-
-  container.querySelector("#btn-start-world").addEventListener("click", () => {
-    createNewWorld(inputEl.value);
-    navigate("laboratory");
-  });
-
-  const contBtn = container.querySelector("#btn-continue-save");
-  if (contBtn) {
-    contBtn.addEventListener("click", () => {
-      loadSavedWorld();
-      navigate("laboratory");
-    });
+function swapComposerSlots(idxA, idxB) {
+  if (
+    idxA >= 0 &&
+    idxB >= 0 &&
+    idxA < state.plannedSequence.length &&
+    idxB < state.plannedSequence.length
+  ) {
+    const tmp = state.plannedSequence[idxA];
+    state.plannedSequence[idxA] = state.plannedSequence[idxB];
+    state.plannedSequence[idxB] = tmp;
+    render();
   }
 }
 
-function renderLaboratory(container) {
-  const { worldConfig, propertiesById, ingredientsById, baseIds, allIds } = state.catalogs;
-  const maxProps = worldConfig.max_mixture_properties;
-  const maxComps = worldConfig.max_experiment_components;
-  const minComps = worldConfig.min_experiment_components;
-
-  const hasMix = state.experimentMgr.hasActiveMixture();
-  const activeState = state.experimentMgr.getActiveState();
-  const curProps = activeState ? activeState.properties : [];
-  const compCount = state.experimentMgr.getActiveComponentCount();
-
-  const chainHtml = hasMix
-    ? [
-        ingName(state.experimentMgr.getActiveBaseId()),
-        ...state.experimentMgr.getActiveSequence().map((r) => `+ ${ingName(r)}`),
-      ].join(" ")
-    : t("lab_empty_prompt");
-
-  let stepBreakdownHtml = "";
-  if (state.lastStepReport && state.lastStepReport.ok) {
-    const trans = state.lastStepReport.transitions || [];
-    const multi = trans.length > 1;
-    stepBreakdownHtml = `
-      <section class="card card-accent">
-        <h3 class="section-title" style="font-size:0.95rem;color:var(--accent);">${escapeHtml(t("lab_reaction_log"))}</h3>
-        ${
-          trans.length === 0
-            ? `<p class="muted-text">${escapeHtml(t("lab_no_transitions"))}</p>`
-            : trans
-                .map((tr) => {
-                  const inLabel = multi ? "?" : propName(tr.input_property);
-                  return `<div style="color:var(--gold);font-weight:700;font-size:0.92rem;">${escapeHtml(inLabel)} + ${escapeHtml(ingName(tr.reagent))} → ${escapeHtml(propName(tr.output_property))}</div>`;
-                })
-                .join("") +
-              (multi
-                ? `<p class="muted-text" style="color:var(--warn);font-size:0.78rem;">${escapeHtml(t("book_ambiguous_note"))}</p>`
-                : "")
-        }
-      </section>
-    `;
+function executePlannedSequence() {
+  const minOps = state.catalogs.worldConfig.min_experiment_components || 2;
+  if (state.plannedSequence.length < minOps) {
+    state.feedback = { type: "warn", text: t("err_min_components", { min: minOps }) };
+    render();
+    return;
   }
 
-  const shelfIds = hasMix ? allIds : baseIds;
-  const shelfTitle = hasMix ? t("lab_select_reagent") : t("lab_select_base");
+  const baseId = state.plannedSequence[0];
+  const tail = state.plannedSequence.slice(1);
+  const expRes = state.experimentMgr.runCompleteExperiment(baseId, tail);
 
-  container.innerHTML = `
-    <section class="card">
-      <div class="row-between">
-        <h2 class="section-title">${escapeHtml(t("lab_crucible_title"))}</h2>
-        <button type="button" class="btn btn-gold btn-sm" id="btn-ask-hint">
-          💡 ${escapeHtml(t("lab_btn_hint", { level: state.difficulty.current_level }))}
-        </button>
-      </div>
-
-      <div class="crucible-wrap">
-        <canvas id="crucible-canvas" width="480" height="352"></canvas>
-        <div class="row">
-          <span class="badge" style="border-color:${curProps.length >= maxProps ? "var(--warn)" : "var(--accent)"};">
-            ${escapeHtml(t("lab_properties_count", { current: curProps.length, max: maxProps }))}
-          </span>
-          <span class="badge" style="border-color:var(--purple);">
-            ${escapeHtml(t("lab_components_count", { current: compCount, max: maxComps }))}
-          </span>
-        </div>
-        <div class="chain-trail">${escapeHtml(chainHtml)}</div>
-      </div>
-
-      ${
-        curProps.length > 0
-          ? `<div class="flow">${curProps
-              .map((pid) => {
-                const p = propertiesById[pid] || {};
-                const col = p.color || "#38bdf8";
-                return `<span class="badge" style="border-color:${col};color:${col};">${escapeHtml(p.symbol || "•")} ${escapeHtml(propName(pid))}</span>`;
-              })
-              .join("")}</div>`
-          : ""
-      }
-
-      <div class="row">
-        <button type="button" class="btn btn-success" style="flex:1;" id="btn-finalize" ${compCount < minComps ? "disabled" : ""}>
-          ✓ ${escapeHtml(t("lab_btn_finalize"))}
-        </button>
-        <button type="button" class="btn" id="btn-clear-crucible" ${!hasMix ? "disabled" : ""}>
-          ✕ ${escapeHtml(t("lab_btn_reset"))}
-        </button>
-      </div>
-
-      ${
-        state.feedback
-          ? `<div class="feedback-banner" style="border-color:${state.feedback.color};color:${state.feedback.color};">${escapeHtml(state.feedback.text)}</div>`
-          : ""
-      }
-    </section>
-
-    ${stepBreakdownHtml}
-
-    <section class="card">
-      <h3 class="section-title" style="font-size:0.98rem;">${escapeHtml(shelfTitle)}</h3>
-      <div class="ing-grid">
-        ${shelfIds
-          .map((iid) => {
-            const ing = ingredientsById[iid];
-            const pNames = (ing.properties || []).map((p) => propName(p)).join(", ");
-            const disabled = hasMix && compCount >= maxComps ? "disabled" : "";
-            return `
-              <button type="button" class="btn ing-btn" data-ing="${escapeHtml(iid)}" ${disabled}>
-                <span class="ing-btn-top">${escapeHtml(ing.icon || "•")} ${escapeHtml(ingName(iid))}</span>
-                <span class="ing-btn-props">[${escapeHtml(pNames)}]</span>
-              </button>
-            `;
-          })
-          .join("")}
-      </div>
-    </section>
-  `;
-
-  container.querySelector("#btn-ask-hint").addEventListener("click", () => {
-    const h = generateHint(true);
-    state.feedback = { color: "var(--gold)", text: h.text };
-    renderApp();
-  });
-
-  container.querySelector("#btn-clear-crucible").addEventListener("click", () => {
-    state.experimentMgr.clearCrucible();
-    state.lastStepReport = null;
-    state.feedback = null;
-    renderApp();
-  });
-
-  container.querySelector("#btn-finalize").addEventListener("click", () => {
-    const res = state.experimentMgr.finalizeCrucibleExperiment();
-    if (!res.ok) {
-      state.feedback = { color: "var(--warn)", text: t("lab_err_min_comp", { min: minComps }) };
-      renderApp();
-      return;
-    }
-    processCompletedExperiment(res.experiment, res.steps);
-    state.experimentMgr.clearCrucible();
-    state.lastStepReport = null;
-    state.flashEnergy = 1.0;
-    renderApp();
-  });
-
-  container.querySelectorAll("[data-ing]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const iid = btn.dataset.ing;
-      if (!hasMix) {
-        state.experimentMgr.startMixture(iid);
-        state.lastStepReport = null;
-        state.feedback = null;
-        state.flashEnergy = 0.7;
-        renderApp();
-      } else {
-        const step = state.experimentMgr.addReagentToCrucible(iid);
-        if (!step.ok) {
-          state.difficulty.failed_hypotheses_count++;
-          if (step.error === "max_properties_exceeded") {
-            state.feedback = {
-              color: "var(--danger)",
-              text: t("lab_err_limit", { max: maxProps }),
-            };
-          } else if (step.error === "max_components_reached") {
-            state.feedback = {
-              color: "var(--warn)",
-              text: t("lab_err_max_comp", { max: maxComps }),
-            };
-          } else {
-            state.feedback = { color: "var(--danger)", text: step.error };
-          }
-          renderApp();
-          return;
-        }
-        state.lastStepReport = step;
-        state.feedback = null;
-        state.flashEnergy = 1.0;
-        renderApp();
-      }
-    });
-  });
-
-  startCrucibleAnimation(curProps, maxProps);
-}
-
-function processCompletedExperiment(expRec, steps) {
-  const prevSampleCount = state.synthesizedSamples.length;
-  state.usageCounts[expRec.initial_ingredient] =
-    (state.usageCounts[expRec.initial_ingredient] || 0) + 1;
-  for (const r of expRec.sequence) {
-    state.usageCounts[r] = (state.usageCounts[r] || 0) + 1;
+  if (!expRes.ok) {
+    state.lastRunOutcome = { ok: false, error: expRes.error, orderEvaluation: { diagnostics: [] } };
+    state.feedback = { type: "danger", text: t("err_overflow") };
+    render();
+    return;
   }
 
+  const expRec = expRes.experiment;
+  const steps = expRes.steps;
+
+  for (const iid of state.plannedSequence) {
+    state.usageCounts[iid] = (state.usageCounts[iid] || 0) + 1;
+  }
   const sampleKey = StateCanonicalizer.toKey(expRec.result);
   if (!state.synthesizedSamples.some((s) => s.key === sampleKey)) {
     state.synthesizedSamples.push({
@@ -677,351 +358,821 @@ function processCompletedExperiment(expRec, steps) {
       first_experiment_id: expRec.id,
     });
   }
-  const novelMixture = state.synthesizedSamples.length > prevSampleCount;
-
-  const newProps = [];
   for (const pid of expRec.result) {
     if (!state.discoveredProperties[pid]) {
       state.discoveredProperties[pid] = {
         property_id: pid,
-        source: "synthesized",
+        source: "experiment",
         first_experiment_id: expRec.id,
       };
-      newProps.push(pid);
     }
   }
 
   const discEvents = state.discoveryMgr.registerExperimentSteps(expRec.id, steps);
-  const madeDiscovery = discEvents.length > 0 || newProps.length > 0;
-  const diffBal = state.catalogs.balance.difficulty;
 
-  if (madeDiscovery) {
-    state.difficulty.experiments_since_discovery = 0;
-    state.difficulty.failed_hypotheses_count = 0;
-    state.difficulty.last_discovery_unix = Math.floor(Date.now() / 1000);
-    state.difficulty.current_level = Math.max(
-      0,
-      state.difficulty.current_level - (diffBal.level_decay_on_discovery ?? 2)
-    );
-  } else {
-    state.difficulty.experiments_since_discovery++;
-    if (!novelMixture) state.difficulty.failed_hypotheses_count++;
-    const totalExp = state.experimentMgr.getExperimentsCount();
-    const shouldAdvance =
-      state.difficulty.adaptive_hints_enabled &&
-      totalExp >= (diffBal.min_experiments_before_first_auto_hint ?? 3) &&
-      state.difficulty.experiments_since_discovery >=
-        (diffBal.stagnation_experiments_per_level ?? 3) * (state.difficulty.current_level + 1);
-    if (shouldAdvance && state.difficulty.current_level < 3) {
-      state.difficulty.current_level++;
-      const autoHint = generateHint(false);
-      saveProgress();
-      state.feedback = {
-        color: "var(--gold)",
-        text: `${t("lab_exp_saved", { id: expRec.id })} • ${autoHint.text}`,
-      };
-      return;
-    }
-  }
-
-  saveProgress();
-  const statusMsg = discEvents
-    .map((ev) => `${t(`status_${ev.status}`)}: ${propName(ev.discovery.output_property)}`)
-    .join(" • ");
-  state.feedback = {
-    color: "var(--success)",
-    text: statusMsg
-      ? `${t("lab_exp_saved", { id: expRec.id })} (${statusMsg})`
-      : t("lab_exp_saved", { id: expRec.id }),
+  const simForEval = {
+    ok: true,
+    initial_state: MixtureState.fromProperties(expRec.initial_properties, 0),
+    final_state: MixtureState.fromProperties(expRec.result, tail.length),
+    steps,
   };
-}
+  const orderEval = state.puzzleMgr.evaluateActiveOrderAttempt(
+    state.plannedSequence,
+    simForEval,
+    state.catalogs.ingredientsById,
+    state.difficulty.adaptive_hints_enabled
+  );
 
-function startCrucibleAnimation(curProps, maxProps) {
-  if (state.animFrameId) cancelAnimationFrame(state.animFrameId);
-  const canvas = document.getElementById("crucible-canvas");
-  if (!canvas) return;
-  const ctx = canvas.getContext("2d");
-  const propColors = curProps.map((pid) => state.catalogs.propertiesById[pid]?.color || "#38bdf8");
-  const fillRatio = Math.min(1, curProps.length / Math.max(1, maxProps));
+  state.lastRunOutcome = {
+    ok: true,
+    experiment: expRec,
+    steps,
+    discoveryEvents: discEvents,
+    orderEvaluation: orderEval,
+  };
+  state.flashEnergy = 1.0;
 
-  let phase = 0;
-  function drawFrame() {
-    if (!document.body.contains(canvas)) return;
-    phase += 0.04;
-    if (state.flashEnergy > 0) state.flashEnergy = Math.max(0, state.flashEnergy - 0.035);
-
-    const w = canvas.width;
-    const h = canvas.height;
-    const cx = w * 0.5;
-    const cy = h * 0.54;
-    const radius = 112;
-
-    ctx.clearRect(0, 0, w, h);
-
-    // Arcane outer circle
-    ctx.save();
-    ctx.strokeStyle = `rgba(251, 191, 36, ${0.22 + state.flashEnergy * 0.55})`;
-    ctx.lineWidth = 3;
-    ctx.setLineDash([10, 8]);
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius + 24, phase * 0.25, phase * 0.25 + Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-
-    // Neck
-    ctx.fillStyle = "#1e293b";
-    ctx.strokeStyle = "#94a3b8";
-    ctx.lineWidth = 4;
-    ctx.fillRect(cx - 28, cy - radius - 34, 56, 40);
-    ctx.strokeRect(cx - 28, cy - radius - 34, 56, 40);
-
-    // Flask interior
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.fillStyle = "#0b1120";
-    ctx.fill();
-
-    if (fillRatio > 0.01) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius - 5, 0, Math.PI * 2);
-      ctx.clip();
-
-      const liquidTop = cy + radius - fillRatio * (radius * 1.65);
-      const primaryColor = propColors[0] || "#38bdf8";
-      const secondaryColor = propColors[propColors.length - 1] || primaryColor;
-      const grad = ctx.createLinearGradient(cx, liquidTop, cx, cy + radius);
-      grad.addColorStop(0, primaryColor);
-      grad.addColorStop(1, secondaryColor);
-
-      ctx.beginPath();
-      ctx.moveTo(cx - radius, cy + radius);
-      for (let x = -radius; x <= radius; x += 8) {
-        const wave = Math.sin(x * 0.04 + phase * 2.0) * 6;
-        ctx.lineTo(cx + x, liquidTop + wave);
-      }
-      ctx.lineTo(cx + radius, cy + radius);
-      ctx.closePath();
-      ctx.fillStyle = grad;
-      ctx.globalAlpha = 0.85;
-      ctx.fill();
-      ctx.globalAlpha = 1.0;
-
-      propColors.forEach((col, i) => {
-        const ang = phase + (i * Math.PI * 2) / Math.max(1, propColors.length);
-        const ox = cx + Math.cos(ang) * (radius * 0.52);
-        const oy = cy + 16 + Math.sin(ang * 1.3) * (radius * 0.28);
-        ctx.beginPath();
-        ctx.arc(ox, oy, 9, 0, Math.PI * 2);
-        ctx.fillStyle = col;
-        ctx.shadowColor = col;
-        ctx.shadowBlur = 12;
-        ctx.fill();
-      });
-      ctx.restore();
-    }
-
-    if (state.flashEnergy > 0.02) {
-      ctx.beginPath();
-      ctx.arc(cx, cy, radius + 6, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(250, 204, 21, ${state.flashEnergy * 0.28})`;
-      ctx.fill();
-    }
-
-    // Rim
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 4.5;
-    ctx.stroke();
-
-    state.animFrameId = requestAnimationFrame(drawFrame);
+  if (orderEval.newly_solved) {
+    state.feedback = { type: "success", text: t("diag_solved") };
+  } else {
+    state.feedback = null;
   }
-  drawFrame();
+
+  persistState();
+  render();
 }
 
-function statusColor(st) {
-  if (st === "mastered") return "var(--gold)";
-  if (st === "confirmed") return "var(--success)";
-  if (st === "observed") return "var(--accent)";
-  return "var(--muted)";
+function requestClueOrHint() {
+  const unlocked = state.puzzleMgr.unlockNextClue();
+  if (unlocked) {
+    const txt = unlocked[`text_${state.locale}`] || unlocked.text_ru;
+    state.feedback = { type: "gold", text: `💡 ${txt}` };
+    persistState();
+  } else {
+    const active = state.puzzleMgr.getActivePlayerView();
+    const firstClue = active?.visible_clues?.[0];
+    const txt = firstClue ? firstClue[`text_${state.locale}`] || firstClue.text_ru : t("hint_none");
+    state.feedback = { type: "info", text: `💡 ${txt}` };
+  }
+  render();
 }
 
-function renderDiscoveryBook(container) {
+// --- Rendering ---
+function renderChrome() {
+  document.getElementById("header-subtitle").textContent = t("app_subtitle");
+  const seedPill = document.getElementById("header-seed-pill");
+  if (state.world) {
+    seedPill.textContent = `Seed: ${state.world.seed} • ${state.puzzleMgr.getSolvedCount()}/${state.puzzleMgr.getTotalCount()} ★`;
+  } else {
+    seedPill.textContent = "Seed: —";
+  }
+  document.getElementById("quick-lang-btn").textContent = state.locale.toUpperCase();
+
+  const navItems = [
+    ["main_menu", "🏛", "nav_menu"],
+    ["laboratory", "⚗", "nav_lab"],
+    ["orders", "📜", "nav_orders"],
+    ["discovery_book", "📖", "nav_book"],
+    ["encyclopedia", "🔮", "nav_encyclopedia"],
+    ["reaction_map", "🕸", "nav_map"],
+    ["world_info", "🧭", "nav_world"],
+    ["settings", "⚙", "nav_settings"],
+  ];
+
+  const navEl = document.getElementById("bottom-nav");
+  navEl.innerHTML = navItems
+    .map(
+      ([id, ico, key]) => `
+      <button type="button" class="nav-btn ${state.activeScreen === id ? "active" : ""}" data-nav="${id}">
+        <span class="nav-ico">${ico}</span>
+        <span>${esc(t(key))}</span>
+      </button>`
+    )
+    .join("");
+
+  navEl.querySelectorAll("[data-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.nav;
+      if (!state.world && target !== "main_menu" && target !== "settings") {
+        createNewWorld(state.seedDraft || "48291");
+      }
+      state.activeScreen = target;
+      state.feedback = null;
+      render();
+    });
+  });
+}
+
+function renderMainMenu(host) {
+  const saved = peekSavedSummary();
+  const presets = state.catalogs.worldConfig.preset_seeds || ["48291"];
+
+  host.innerHTML = `
+    <section class="card card-gold">
+      <h1 class="section-title" style="font-size:1.35rem;color:var(--gold)">⚗ ${esc(t("app_title"))}</h1>
+      <p class="muted-text">${esc(t("app_subtitle"))}</p>
+      <div class="flow">
+        <span class="badge">24 ${state.locale === "ru" ? "ингредиента" : "ingredients"}</span>
+        <span class="badge">50 ${state.locale === "ru" ? "свойств" : "properties"}</span>
+        <span class="badge">20 ${state.locale === "ru" ? "заказов на Seed" : "orders / Seed"}</span>
+      </div>
+    </section>
+
+    <section class="card">
+      ${
+        saved.exists
+          ? `
+        <p class="muted-text" style="color:var(--text)">${esc(
+          t("menu_saved_summary", {
+            seed: saved.seed,
+            exp: saved.experiments,
+            disc: saved.discoveries,
+            solved: saved.solved,
+            total_puzzles: saved.totalPuzzles,
+          })
+        )}</p>
+        <button type="button" class="btn btn-primary" id="btn-continue">${esc(t("menu_continue"))}</button>`
+          : `<p class="muted-text">${esc(t("menu_no_save"))}</p>`
+      }
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">${esc(t("menu_seed_label"))}</h2>
+      <div class="row">
+        <input id="seed-input" class="seed-input" type="text" value="${esc(state.seedDraft)}" placeholder="${esc(t("menu_seed_placeholder"))}" />
+        <button type="button" class="btn" id="btn-rand-seed">${esc(t("menu_random_seed"))}</button>
+      </div>
+      <div class="muted-text">${esc(t("menu_presets"))}</div>
+      <div class="flow">
+        ${presets
+          .map(
+            (p) =>
+              `<button type="button" class="btn btn-sm" data-preset="${esc(p)}">${esc(p)}</button>`
+          )
+          .join("")}
+      </div>
+      <button type="button" class="btn btn-success" id="btn-start-world">${esc(t("menu_create_world"))}</button>
+    </section>
+  `;
+
+  const seedInput = host.querySelector("#seed-input");
+  seedInput.addEventListener("input", () => {
+    state.seedDraft = seedInput.value;
+  });
+
+  host.querySelector("#btn-rand-seed").addEventListener("click", () => {
+    state.seedDraft = `ALX-${Math.floor(10000 + Math.random() * 89999)}`;
+    render();
+  });
+
+  host.querySelectorAll("[data-preset]").forEach((b) => {
+    b.addEventListener("click", () => {
+      state.seedDraft = b.dataset.preset;
+      render();
+    });
+  });
+
+  host.querySelector("#btn-start-world").addEventListener("click", () => {
+    createNewWorld(state.seedDraft || "48291");
+    state.activeScreen = "orders";
+    render();
+  });
+
+  const contBtn = host.querySelector("#btn-continue");
+  if (contBtn) {
+    contBtn.addEventListener("click", () => {
+      if (restoreFromSaved()) {
+        state.activeScreen = "laboratory";
+        render();
+      }
+    });
+  }
+}
+
+function renderLaboratory(host) {
+  const activeOrder = state.puzzleMgr.getActivePlayerView();
+  const seq = state.plannedSequence;
+  const hardMax = state.catalogs.worldConfig.max_experiment_components || 6;
+  const maxOps = activeOrder ? Math.min(hardMax, activeOrder.constraints?.max_operations || hardMax) : hardMax;
+
+  const orderBannerHtml = activeOrder
+    ? `
+    <section class="card ${activeOrder.solved ? "card-success" : "card-gold"}">
+      <div class="row-between">
+        <strong style="font-size:0.92rem;color:var(--gold)">${esc(
+          activeOrder[`title_${state.locale}`] || activeOrder.title_ru
+        )}</strong>
+        <button type="button" class="btn btn-sm" id="btn-goto-orders">${esc(t("nav_orders"))} →</button>
+      </div>
+      <div class="flow">
+        ${(activeOrder.goal?.required_properties || [])
+          .map(
+            (pid) =>
+              `<span class="badge" style="border-color:var(--success);color:#86efac">✓ ${esc(propName(pid))}</span>`
+          )
+          .join("")}
+        ${(activeOrder.goal?.forbidden_properties || [])
+          .map(
+            (pid) =>
+              `<span class="badge" style="border-color:var(--danger);color:#fca5a5">✕ ${esc(propName(pid))}</span>`
+          )
+          .join("")}
+        <span class="badge" style="border-color:var(--warn);color:#fcd34d">${esc(t("orders_max_ops"))}: ≤ ${maxOps}</span>
+      </div>
+    </section>`
+    : "";
+
+  const slotsHtml = seq.length
+    ? `<div class="composer-slots">
+        ${seq
+          .map((iid, idx) => {
+            const ing = state.catalogs.ingredientsById[iid] || {};
+            const stepLabel =
+              idx === 0
+                ? state.locale === "ru"
+                  ? "1 • Основа"
+                  : "1 • Base"
+                : `${idx + 1}`;
+            return `
+              <div class="composer-slot">
+                <div class="composer-slot-left">
+                  <span class="slot-step-num ${idx === 0 ? "slot-step-base" : ""}">${stepLabel}</span>
+                  <span>${esc(ing.icon || "•")} <strong>${esc(ingName(iid))}</strong></span>
+                </div>
+                <div class="composer-slot-actions">
+                  <button type="button" class="btn btn-sm" data-up="${idx}" ${idx === 0 ? "disabled" : ""}>▲</button>
+                  <button type="button" class="btn btn-sm" data-dn="${idx}" ${idx === seq.length - 1 ? "disabled" : ""}>▼</button>
+                  <button type="button" class="btn btn-sm btn-danger" data-rm="${idx}">✕</button>
+                </div>
+              </div>`;
+          })
+          .join("")}
+      </div>`
+    : `<p class="muted-text">${esc(t("lab_empty_crucible"))}</p>`;
+
+  let diagHtml = "";
+  if (state.lastRunOutcome) {
+    const out = state.lastRunOutcome;
+    const ev = out.orderEvaluation || {};
+    const stepLines = (out.steps || [])
+      .map((st, sIdx) => {
+        const trTxt = (st.transitions || [])
+          .map(
+            (tr) =>
+              `${propName(tr.input_property)} + ${ingName(tr.reagent)} → ${propName(tr.output_property)} [${reactCatName(tr.category)}]`
+          )
+          .join("; ");
+        const blkTxt = (st.blocked_rules || [])
+          .map(
+            (b) =>
+              `⚠ ${state.locale === "ru" ? "Катализатор заблокирован примесью" : "Catalyst blocked by"}: ${b.blocked_by.map(propName).join(", ")}`
+          )
+          .join("; ");
+        return `<div class="muted-text" style="font-size:0.78rem"><strong>#${sIdx + 2} (${esc(ingName(st.reagent))}):</strong> ${esc(trTxt || (state.locale === "ru" ? "без трансформаций" : "no reaction"))} ${blkTxt ? `<span style="color:var(--warn)">${esc(blkTxt)}</span>` : ""}</div>`;
+      })
+      .join("");
+
+    diagHtml = `
+      <section class="card ${ev.solved ? "card-success" : "card-accent"}">
+        <h3 class="section-title">${esc(t("diag_title"))}</h3>
+        ${
+          out.ok
+            ? `<div class="flow">
+                ${(out.experiment.result || [])
+                  .map((pid) => {
+                    const col = state.catalogs.propertiesById[pid]?.color || "#38bdf8";
+                    return `<span class="badge" style="border-color:${col};color:${col}">${esc(state.catalogs.propertiesById[pid]?.symbol || "•")} ${esc(propName(pid))}</span>`;
+                  })
+                  .join("")}
+              </div>`
+            : ""
+        }
+        <div class="diag-list">
+          ${(ev.diagnostics || [])
+            .map(
+              (dg) =>
+                `<div class="diag-item diag-${esc(dg.severity || "info")}">${esc(formatDiagnostic(dg))}</div>`
+            )
+            .join("")}
+        </div>
+        ${stepLines ? `<div style="border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:4px">${stepLines}</div>` : ""}
+      </section>`;
+  }
+
+  const catKeys = ["all", "base", "reagent", "catalyst", "modifier", "rare_component"];
+  const filteredIngs = state.catalogs.ingredientsList.filter(
+    (ing) => state.labCatFilter === "all" || ing.category === state.labCatFilter
+  );
+
+  host.innerHTML = `
+    ${orderBannerHtml}
+
+    ${
+      state.feedback
+        ? `<div class="feedback-banner" style="border-color:var(--${state.feedback.type === "gold" ? "gold" : state.feedback.type === "success" ? "success" : "accent"})">${esc(state.feedback.text)}</div>`
+        : ""
+    }
+
+    <section class="card">
+      <div class="row-between">
+        <h2 class="section-title" style="color:var(--accent)">${esc(t("lab_composer_title"))}</h2>
+        <span class="badge">${seq.length} / ${maxOps}</span>
+      </div>
+      <p class="muted-text">${esc(t("lab_composer_hint"))}</p>
+      <div class="crucible-wrap">
+        <canvas id="crucible-canvas" width="440" height="312"></canvas>
+      </div>
+      ${slotsHtml}
+      <div class="flow">
+        <button type="button" class="btn btn-success" id="btn-run-seq" style="flex:1" ${seq.length < 2 ? "disabled" : ""}>▶ ${esc(t("lab_run_sequence"))}</button>
+        <button type="button" class="btn" id="btn-clear-seq" ${seq.length === 0 ? "disabled" : ""}>${esc(t("lab_reset"))}</button>
+        <button type="button" class="btn btn-gold" id="btn-lab-hint">💡 ${esc(t("lab_hint"))}</button>
+      </div>
+    </section>
+
+    ${diagHtml}
+
+    <section class="card">
+      <h2 class="section-title">${esc(t("lab_ingredients"))} (${filteredIngs.length})</h2>
+      <div class="flow">
+        ${catKeys
+          .map(
+            (cid) => `
+          <button type="button" class="btn btn-sm ${state.labCatFilter === cid ? "chip-active" : ""}" data-cat="${cid}">
+            ${esc(cid === "all" ? t("orders_filter_all") : ingCatName(cid))}
+          </button>`
+          )
+          .join("")}
+      </div>
+      <div class="ing-grid">
+        ${filteredIngs
+          .map(
+            (ing) => `
+          <button type="button" class="btn ing-btn" data-add-ing="${esc(ing.id)}" ${seq.length >= maxOps ? "disabled" : ""}>
+            <span class="ing-btn-top">${esc(ing.icon)} ${esc(ingName(ing.id))}</span>
+            <span class="ing-btn-cat">${esc(ingCatName(ing.category))}</span>
+            <span class="ing-btn-props">${esc(ing.properties.map(propName).join(", "))}</span>
+          </button>`
+          )
+          .join("")}
+      </div>
+    </section>
+  `;
+
+  const gotoBtn = host.querySelector("#btn-goto-orders");
+  if (gotoBtn) {
+    gotoBtn.addEventListener("click", () => {
+      state.activeScreen = "orders";
+      render();
+    });
+  }
+
+  host.querySelectorAll("[data-up]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const i = Number(b.dataset.up);
+      swapComposerSlots(i, i - 1);
+    })
+  );
+  host.querySelectorAll("[data-dn]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const i = Number(b.dataset.dn);
+      swapComposerSlots(i, i + 1);
+    })
+  );
+  host.querySelectorAll("[data-rm]").forEach((b) =>
+    b.addEventListener("click", () => removeComposerSlot(Number(b.dataset.rm)))
+  );
+
+  host.querySelector("#btn-run-seq").addEventListener("click", executePlannedSequence);
+  host.querySelector("#btn-clear-seq").addEventListener("click", () => {
+    state.plannedSequence = [];
+    render();
+  });
+  host.querySelector("#btn-lab-hint").addEventListener("click", requestClueOrHint);
+
+  host.querySelectorAll("[data-cat]").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.labCatFilter = b.dataset.cat;
+      render();
+    })
+  );
+  host.querySelectorAll("[data-add-ing]").forEach((b) =>
+    b.addEventListener("click", () => addIngredientToComposer(b.dataset.addIng))
+  );
+
+  startCrucibleLoop();
+}
+
+function renderOrders(host) {
+  const active = state.puzzleMgr.getActivePlayerView();
+  const allOrders = state.puzzleMgr.getAllPlayerViews();
+  const ptypes = ["all", "restoration", "sequence", "constraints", "optimization", "multistage"];
+  const filtered = allOrders.filter(
+    (o) => state.ordersTypeFilter === "all" || o.type === state.ordersTypeFilter
+  );
+
+  const activeHtml = active
+    ? `
+    <section class="card card-accent">
+      <div class="flow">
+        <span class="badge" style="border-color:var(--accent);color:var(--accent)">${esc(t("orders_active_badge"))}</span>
+        <span class="badge" style="border-color:var(--purple);color:#e9d5ff">${esc(t("ptype_" + active.type))}</span>
+        <span class="badge" style="border-color:var(--gold);color:var(--gold)">${esc(t("orders_difficulty", { level: active.difficulty }))}</span>
+        ${active.solved ? `<span class="badge" style="border-color:var(--success);color:#86efac">${esc(t("orders_solved_badge"))}</span>` : ""}
+      </div>
+      <h2 class="section-title">${esc(active[`title_${state.locale}`] || active.title_ru)}</h2>
+      <p class="muted-text">${esc(active[`story_${state.locale}`] || active.story_ru)}</p>
+
+      <div class="flow">
+        <strong style="font-size:0.82rem">${esc(t("orders_goal_req"))}:</strong>
+        ${(active.goal?.required_properties || [])
+          .map((p) => `<span class="badge" style="border-color:var(--success);color:#86efac">✓ ${esc(propName(p))}</span>`)
+          .join("")}
+      </div>
+
+      <div class="flow">
+        <strong style="font-size:0.82rem">${esc(t("orders_goal_forb"))}:</strong>
+        ${
+          (active.goal?.forbidden_properties || []).length
+            ? active.goal.forbidden_properties
+                .map((p) => `<span class="badge" style="border-color:var(--danger);color:#fca5a5">✕ ${esc(propName(p))}</span>`)
+                .join("")
+            : `<span class="muted-text" style="font-size:0.8rem">${esc(t("orders_no_forb"))}</span>`
+        }
+      </div>
+
+      <div class="flow">
+        <span class="badge" style="border-color:var(--warn);color:#fcd34d">${esc(t("orders_max_ops"))}: ≤ ${active.constraints?.max_operations || 6}</span>
+        ${(active.constraints?.required_categories || [])
+          .map((c) => `<span class="badge">${esc(t("orders_req_cats"))}: ${esc(ingCatName(c))}</span>`)
+          .join("")}
+      </div>
+
+      <h3 class="section-title" style="font-size:0.92rem;color:var(--gold)">
+        ${esc(t("orders_clues_title"))} (${active.open_clues_count} / ${active.total_clues_count})
+      </h3>
+      ${(active.visible_clues || [])
+        .map((cl) => `<div class="clue-box">${esc(cl[`text_${state.locale}`] || cl.text_ru)}</div>`)
+        .join("")}
+
+      ${
+        active.locked_clues_count > 0
+          ? `<button type="button" class="btn btn-gold btn-sm" id="btn-unlock-clue">+ ${esc(t("orders_unlock_clue"))} (${active.locked_clues_count})</button>`
+          : `<div class="muted-text" style="font-size:0.78rem">${esc(t("orders_all_clues_open"))}</div>`
+      }
+
+      ${(active.alchemist_notes || [])
+        .map((n) => `<div class="journal-quote">${esc(n[`text_${state.locale}`] || n.text_ru)}</div>`)
+        .join("")}
+
+      <button type="button" class="btn btn-primary" id="btn-solve-in-lab">⚗ ${esc(t("lab_title"))}</button>
+    </section>`
+    : "";
+
+  host.innerHTML = `
+    <section class="card card-gold">
+      <div class="row-between">
+        <h1 class="section-title" style="color:var(--gold)">${esc(t("orders_title"))}</h1>
+        <span class="badge" style="border-color:var(--success);color:#86efac">
+          ${esc(t("orders_progress", { solved: state.puzzleMgr.getSolvedCount(), total: state.puzzleMgr.getTotalCount() }))}
+        </span>
+      </div>
+      <div class="flow">
+        <span class="badge">${esc(t("orders_difficulty", { level: state.puzzleMgr.recommendedDifficulty }))}</span>
+      </div>
+    </section>
+
+    ${activeHtml}
+
+    <section class="card">
+      <div class="flow">
+        ${ptypes
+          .map(
+            (pt) => `
+          <button type="button" class="btn btn-sm ${state.ordersTypeFilter === pt ? "chip-active" : ""}" data-ptype="${pt}">
+            ${esc(pt === "all" ? t("orders_filter_all") : t("ptype_" + pt))}
+          </button>`
+          )
+          .join("")}
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:8px">
+        ${filtered
+          .map((ord) => {
+            const isAct = active && ord.id === active.id;
+            return `
+              <div class="composer-slot" style="border-color:${ord.solved ? "var(--success)" : isAct ? "var(--accent)" : "var(--border)"}">
+                <div style="display:flex;flex-direction:column;gap:3px">
+                  <strong style="font-size:0.86rem">${ord.solved ? "✓ " : ""}${esc(ord[`title_${state.locale}`] || ord.title_ru)}</strong>
+                  <span class="muted-text" style="font-size:0.75rem">${esc(t("ptype_" + ord.type))} • ★${ord.difficulty}</span>
+                </div>
+                <button type="button" class="btn btn-sm ${isAct ? "chip-active" : ""}" data-sel-order="${esc(ord.id)}" ${isAct ? "disabled" : ""}>
+                  ${isAct ? "✓" : esc(t("orders_select_btn"))}
+                </button>
+              </div>`;
+          })
+          .join("")}
+      </div>
+    </section>
+  `;
+
+  const unlockBtn = host.querySelector("#btn-unlock-clue");
+  if (unlockBtn) {
+    unlockBtn.addEventListener("click", () => {
+      state.puzzleMgr.unlockNextClue();
+      persistState();
+      render();
+    });
+  }
+
+  const labBtn = host.querySelector("#btn-solve-in-lab");
+  if (labBtn) {
+    labBtn.addEventListener("click", () => {
+      state.activeScreen = "laboratory";
+      render();
+    });
+  }
+
+  host.querySelectorAll("[data-ptype]").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.ordersTypeFilter = b.dataset.ptype;
+      render();
+    })
+  );
+
+  host.querySelectorAll("[data-sel-order]").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.puzzleMgr.setActivePuzzle(b.dataset.selOrder);
+      state.plannedSequence = [];
+      state.lastRunOutcome = null;
+      persistState();
+      render();
+    })
+  );
+}
+
+function renderDiscoveryBook(host) {
   const discoveries = state.discoveryMgr.getPublicDiscoveries();
-  const experiments = state.experimentMgr.getExperiments().reverse();
+  const experiments = state.experimentMgr.getExperiments().slice().reverse();
 
   let bodyHtml = "";
   if (state.bookTab === "discoveries") {
     bodyHtml = discoveries.length
       ? discoveries
           .map((d) => {
-            const col = statusColor(d.status);
-            const inLabel =
-              d.input_property === "?"
-                ? "?"
-                : `${propName(d.input_property)}${d.status === "observed" ? " (?)" : ""}`;
-            const catSuffix = d.required_property
-              ? ` [+ ${propName(d.required_property)}]`
-              : "";
+            const inTxt = d.input_property === "?" ? "?" : propName(d.input_property);
+            const catExtra = d.required_property ? ` [+ ${propName(d.required_property)}]` : "";
             return `
-              <section class="card" style="border-color:${col};">
+              <section class="card">
                 <div class="flow">
-                  <span class="badge" style="border-color:${col};color:${col};">${escapeHtml(t(`status_${d.status}`))}</span>
-                  <span class="badge" style="border-color:var(--purple);color:var(--purple);">${escapeHtml(reactCatName(d.category))}</span>
+                  <span class="badge">${esc(t("status_" + d.status))}</span>
+                  <span class="badge" style="border-color:var(--purple);color:#e9d5ff">${esc(reactCatName(d.category))}</span>
                 </div>
-                <div style="font-size:1.02rem;font-weight:700;">
-                  ${escapeHtml(inLabel)} + ${escapeHtml(ingName(d.reagent))} → ${escapeHtml(propName(d.output_property))}${escapeHtml(catSuffix)}
-                </div>
-                ${
-                  d.is_ambiguous
-                    ? `<p class="muted-text" style="color:var(--warn);font-size:0.8rem;">${escapeHtml(t("book_ambiguous_note"))}</p>`
-                    : d.status === "observed"
-                    ? `<p class="muted-text" style="font-size:0.8rem;">${escapeHtml(t("book_observed_note"))}</p>`
-                    : ""
-                }
-                <div class="muted-text" style="font-size:0.75rem;">Evidence: ${escapeHtml(d.evidence.join(", "))}</div>
-              </section>
-            `;
+                <strong style="font-size:0.96rem">${esc(inTxt)} + ${esc(ingName(d.reagent))} → ${esc(propName(d.output_property))}${esc(catExtra)}</strong>
+                ${d.is_ambiguous ? `<p class="muted-text" style="color:var(--warn)">${esc(t("book_ambiguous_note"))}</p>` : ""}
+                <div class="muted-text" style="font-size:0.76rem">Evidence: ${esc(d.evidence.join(", "))}</div>
+              </section>`;
           })
           .join("")
-      : `<section class="card"><p class="muted-text">${escapeHtml(t("book_empty_discoveries"))}</p></section>`;
+      : `<section class="card"><p class="muted-text">${esc(t("book_empty_discoveries"))}</p></section>`;
   } else {
     bodyHtml = experiments.length
       ? experiments
           .map((exp) => {
             const chain = [exp.initial_ingredient, ...exp.sequence].map(ingName).join(" → ");
-            const res = exp.result.map(propName).join(", ");
             return `
               <section class="card">
                 <div class="row-between">
-                  <strong style="color:var(--gold);font-size:0.9rem;">${escapeHtml(exp.id)}: ${escapeHtml(chain)}</strong>
-                  <button type="button" class="btn btn-sm" data-replay="${escapeHtml(exp.id)}">↻ ${escapeHtml(t("book_btn_replay"))}</button>
+                  <strong style="color:var(--gold)">${esc(exp.id)}: ${esc(chain)}</strong>
+                  <button type="button" class="btn btn-sm" data-load-exp="${esc(exp.id)}">${esc(t("book_btn_replay"))}</button>
                 </div>
-                <div class="muted-text" style="color:var(--text);">= [${escapeHtml(res)}]</div>
-              </section>
-            `;
+                <div class="flow">
+                  ${exp.result.map((p) => `<span class="badge">${esc(propName(p))}</span>`).join("")}
+                </div>
+              </section>`;
           })
           .join("")
-      : `<section class="card"><p class="muted-text">${escapeHtml(t("book_empty_experiments"))}</p></section>`;
+      : `<section class="card"><p class="muted-text">${esc(t("book_empty_experiments"))}</p></section>`;
   }
 
-  container.innerHTML = `
+  host.innerHTML = `
     <div class="tabs-row">
       <button type="button" class="btn tab-btn ${state.bookTab === "discoveries" ? "active" : ""}" data-btab="discoveries">
-        ${escapeHtml(t("book_tab_discoveries"))} (${discoveries.length})
+        ${esc(t("book_tab_discoveries"))} (${discoveries.length})
       </button>
       <button type="button" class="btn tab-btn ${state.bookTab === "experiments" ? "active" : ""}" data-btab="experiments">
-        ${escapeHtml(t("book_tab_experiments"))} (${experiments.length})
+        ${esc(t("book_tab_experiments"))} (${experiments.length})
       </button>
     </div>
     ${bodyHtml}
   `;
 
-  container.querySelectorAll("[data-btab]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.bookTab = btn.dataset.btab;
-      renderApp();
-    });
-  });
+  host.querySelectorAll("[data-btab]").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.bookTab = b.dataset.btab;
+      render();
+    })
+  );
 
-  container.querySelectorAll("[data-replay]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const exp = state.experimentMgr.getExperimentById(btn.dataset.replay);
-      if (!exp) return;
-      state.experimentMgr.startMixture(exp.initial_ingredient);
-      let last = null;
-      for (const r of exp.sequence) {
-        last = state.experimentMgr.addReagentToCrucible(r);
+  host.querySelectorAll("[data-load-exp]").forEach((b) =>
+    b.addEventListener("click", () => {
+      const exp = state.experimentMgr.getExperimentById(b.dataset.loadExp);
+      if (exp) {
+        state.plannedSequence = [exp.initial_ingredient, ...exp.sequence];
+        state.activeScreen = "laboratory";
+        render();
       }
-      state.lastStepReport = last;
-      state.flashEnergy = 0.9;
-      navigate("laboratory");
-    });
-  });
+    })
+  );
 }
 
-function renderEncyclopedia(container) {
-  let content = "";
+function renderEncyclopedia(host) {
+  let contentHtml = "";
   if (state.encTab === "substances") {
-    content = state.catalogs.ingredientsList
-      .map((ing) => {
-        const used = state.usageCounts[ing.id] || 0;
-        return `
-          <section class="card">
-            <div class="row-between">
-              <strong>${escapeHtml(ing.icon)} ${escapeHtml(ingName(ing.id))}</strong>
-              <span class="badge" style="border-color:${ing.is_base ? "var(--success)" : "var(--purple)"};">
-                ${escapeHtml(t(ing.is_base ? "enc_base_badge" : "enc_reagent_badge"))} • ×${used}
-              </span>
-            </div>
-            <p class="muted-text">${escapeHtml(ingDesc(ing.id))}</p>
-            <div class="flow">
-              ${ing.properties
-                .map((pid) => `<span class="badge">${escapeHtml(propName(pid))}</span>`)
-                .join("")}
-            </div>
-          </section>
-        `;
-      })
+    contentHtml = state.catalogs.ingredientsList
+      .map(
+        (ing) => `
+        <section class="card">
+          <div class="row-between">
+            <strong style="font-size:0.96rem">${esc(ing.icon)} ${esc(ingName(ing.id))}</strong>
+            <span class="badge" style="border-color:var(--purple);color:#e9d5ff">${esc(ingCatName(ing.category))}</span>
+          </div>
+          <p class="muted-text">${esc(ingDesc(ing.id))}</p>
+          <div class="flow">
+            ${ing.properties.map((pid) => `<span class="badge">${esc(propName(pid))}</span>`).join("")}
+          </div>
+        </section>`
+      )
       .join("");
   } else if (state.encTab === "properties") {
-    content = state.catalogs.propertiesList
+    contentHtml = state.catalogs.propertiesList
       .map((p) => {
         const known = Boolean(state.discoveredProperties[p.id]);
         if (!known) {
           return `
-            <section class="card" style="opacity:0.7;">
-              <strong style="color:var(--muted);">? • ${escapeHtml(t("enc_undiscovered_prop"))}</strong>
-              <p class="muted-text">${escapeHtml(t("enc_undiscovered_desc"))}</p>
-            </section>
-          `;
+            <section class="card" style="opacity:0.68">
+              <strong>${esc(t("enc_unknown_prop"))}</strong>
+              <p class="muted-text">${esc(t("enc_unknown_desc"))}</p>
+            </section>`;
         }
         return `
-          <section class="card" style="border-color:${p.color};">
+          <section class="card" style="border-color:${esc(p.color)}">
             <div class="row-between">
-              <strong style="color:${p.color};">${escapeHtml(p.symbol)} ${escapeHtml(propName(p.id))}</strong>
-              <span class="badge">${escapeHtml(propCatName(p.category))} • ${escapeHtml(t(`rarity_${p.rarity}`))}</span>
+              <strong style="color:${esc(p.color)}">${esc(p.symbol)} ${esc(propName(p.id))}</strong>
+              <span class="badge">${esc(propCatName(p.category))}</span>
             </div>
-            <p class="muted-text">${escapeHtml(propDesc(p.id))}</p>
-          </section>
-        `;
+            <p class="muted-text">${esc(propDesc(p.id))}</p>
+          </section>`;
       })
       .join("");
   } else {
-    content = state.catalogs.reactionCategoriesList
-      .map(
-        (rc) => `
-        <section class="card" style="border-color:${rc.color};">
-          <strong style="color:${rc.color};font-size:1rem;">${escapeHtml(reactCatName(rc.id))}</strong>
-          <p class="muted-text">${escapeHtml(rc[`description_${state.locale}`] || rc.description_ru)}</p>
-        </section>
-      `
-      )
-      .join("");
+    contentHtml = `
+      <section class="card"><p class="muted-text" style="color:var(--text)">${esc(t("enc_guide_body"))}</p></section>
+      ${state.catalogs.reactionCategoriesList
+        .map(
+          (rc) => `
+        <section class="card">
+          <strong style="color:var(--gold)">${esc(rc[`name_${state.locale}`] || rc.name_ru)}</strong>
+          <p class="muted-text">${esc(rc[`description_${state.locale}`] || rc.description_ru)}</p>
+        </section>`
+        )
+        .join("")}
+    `;
   }
 
-  container.innerHTML = `
+  host.innerHTML = `
     <div class="tabs-row">
-      <button type="button" class="btn tab-btn ${state.encTab === "substances" ? "active" : ""}" data-etab="substances">${escapeHtml(t("enc_tab_substances"))}</button>
-      <button type="button" class="btn tab-btn ${state.encTab === "properties" ? "active" : ""}" data-etab="properties">${escapeHtml(t("enc_tab_properties"))}</button>
-      <button type="button" class="btn tab-btn ${state.encTab === "guide" ? "active" : ""}" data-etab="guide">${escapeHtml(t("enc_tab_guide"))}</button>
+      <button type="button" class="btn tab-btn ${state.encTab === "substances" ? "active" : ""}" data-etab="substances">${esc(t("enc_tab_substances"))} (24)</button>
+      <button type="button" class="btn tab-btn ${state.encTab === "properties" ? "active" : ""}" data-etab="properties">${esc(t("enc_tab_properties"))} (50)</button>
+      <button type="button" class="btn tab-btn ${state.encTab === "guide" ? "active" : ""}" data-etab="guide">${esc(t("enc_tab_guide"))}</button>
     </div>
-    ${content}
+    ${contentHtml}
   `;
 
-  container.querySelectorAll("[data-etab]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.encTab = btn.dataset.etab;
-      renderApp();
-    });
-  });
+  host.querySelectorAll("[data-etab]").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.encTab = b.dataset.etab;
+      render();
+    })
+  );
 }
 
-function renderWorldInfo(container) {
+function renderReactionMap(host) {
+  const graph = state.discoveryMgr.getReactionGraph();
+  const { nodes, edges } = graph;
+
+  let svgHtml = "";
+  if (edges.length > 0 && nodes.length > 0) {
+    const cx = 280;
+    const cy = 180;
+    const rad = 132;
+    const pos = {};
+    nodes.forEach((nid, i) => {
+      const ang = (Math.PI * 2 * i) / nodes.length - Math.PI / 2;
+      pos[nid] = { x: cx + Math.cos(ang) * rad, y: cy + Math.sin(ang) * rad };
+    });
+
+    const catEdgeColor = (cat) =>
+      cat === "order"
+        ? "#f59e0b"
+        : cat === "catalyst"
+          ? "#c084fc"
+          : cat === "multistage"
+            ? "#fbbf24"
+            : "#38bdf8";
+
+    const linesSvg = edges
+      .filter((e) => pos[e.source] && pos[e.target])
+      .map((e) => {
+        const p1 = pos[e.source];
+        const p2 = pos[e.target];
+        const active =
+          !state.selectedGraphNode ||
+          e.source === state.selectedGraphNode ||
+          e.target === state.selectedGraphNode;
+        const col = catEdgeColor(e.category);
+        return `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${col}" stroke-width="${active ? 2.6 : 1.1}" stroke-opacity="${active ? 0.9 : 0.22}" marker-end="url(#arrow)" />`;
+      })
+      .join("");
+
+    const nodesSvg = nodes
+      .map((nid) => {
+        const p = pos[nid];
+        const meta = state.catalogs.propertiesById[nid] || {};
+        const col = meta.color || "#38bdf8";
+        const isSel = state.selectedGraphNode === nid;
+        return `
+          <g data-gnode="${esc(nid)}" style="cursor:pointer">
+            <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isSel ? 17 : 13}" fill="#111827" stroke="${col}" stroke-width="${isSel ? 3 : 2}" />
+            <text x="${p.x.toFixed(1)}" y="${(p.y + 4).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="11" font-weight="700">${esc(meta.symbol || "•")}</text>
+            <text x="${p.x.toFixed(1)}" y="${(p.y + 27).toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="10">${esc(propName(nid))}</text>
+          </g>`;
+      })
+      .join("");
+
+    svgHtml = `
+      <div class="reaction-svg-wrap">
+        <svg class="reaction-svg" viewBox="0 0 560 360">
+          <defs>
+            <marker id="arrow" viewBox="0 0 10 10" refX="20" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
+            </marker>
+          </defs>
+          ${linesSvg}
+          ${nodesSvg}
+        </svg>
+      </div>`;
+  }
+
+  const shownEdges = state.selectedGraphNode
+    ? edges.filter((e) => e.source === state.selectedGraphNode || e.target === state.selectedGraphNode)
+    : edges;
+
+  host.innerHTML = `
+    <section class="card card-gold">
+      <h1 class="section-title" style="color:var(--gold)">${esc(t("map_title"))}</h1>
+      <p class="muted-text">${esc(t("map_subtitle"))}</p>
+      <div class="flow">
+        <span class="badge">${esc(t("map_stats", { nodes: nodes.length, edges: edges.length }))}</span>
+        ${state.selectedGraphNode ? `<button type="button" class="btn btn-sm" id="btn-clear-gnode">✕ ${esc(propName(state.selectedGraphNode))}</button>` : ""}
+      </div>
+    </section>
+
+    ${edges.length === 0 ? `<section class="card"><p class="muted-text">${esc(t("map_empty"))}</p></section>` : svgHtml}
+
+    ${shownEdges
+      .map(
+        (e) => `
+      <section class="card">
+        <div class="row-between">
+          <strong>${esc(e.source === "?" ? "?" : propName(e.source))} + ${esc(ingName(e.reagent))} → ${esc(propName(e.target))}</strong>
+          <span class="badge" style="border-color:var(--purple);color:#e9d5ff">${esc(reactCatName(e.category))}</span>
+        </div>
+      </section>`
+      )
+      .join("")}
+  `;
+
+  host.querySelectorAll("[data-gnode]").forEach((g) =>
+    g.addEventListener("click", () => {
+      const id = g.dataset.gnode;
+      state.selectedGraphNode = state.selectedGraphNode === id ? "" : id;
+      render();
+    })
+  );
+  const clrBtn = host.querySelector("#btn-clear-gnode");
+  if (clrBtn) {
+    clrBtn.addEventListener("click", () => {
+      state.selectedGraphNode = "";
+      render();
+    });
+  }
+}
+
+function renderWorldInfo(host) {
   const w = state.world;
   const knownCount = Object.keys(state.discoveredProperties).length;
-  const statusCounts = state.discoveryMgr.getCountsByStatus();
+  const totalProps = state.catalogs.propertiesList.length;
   const complexity = state.solver.evaluateWorldComplexity(
     w,
     state.catalogs.propertiesById,
@@ -1031,116 +1182,180 @@ function renderWorldInfo(container) {
     { max_depth: 3, max_states: 3500 }
   );
 
-  container.innerHTML = `
+  host.innerHTML = `
     <section class="card card-gold">
-      <h2 class="section-title" style="color:var(--gold);">${escapeHtml(t("world_title"))}</h2>
-      <div class="muted-text"><strong>${escapeHtml(t("world_seed"))}:</strong> ${escapeHtml(w.seed)}</div>
-      <div class="muted-text"><strong>${escapeHtml(t("world_norm_seed"))}:</strong> ${escapeHtml(w.normalized_seed)}</div>
-      <div class="muted-text"><strong>${escapeHtml(t("world_gen_ver"))}:</strong> ${escapeHtml(w.generator_version)} • <strong>${escapeHtml(t("world_rule_ver"))}:</strong> ${escapeHtml(w.ruleset_version)}</div>
-      <div class="muted-text"><strong>${escapeHtml(t("world_hash"))}:</strong></div>
-      <div class="mono-hash">${escapeHtml(w.world_hash)}</div>
+      <h1 class="section-title" style="color:var(--gold)">${esc(t("world_title"))}</h1>
+      <div class="muted-text"><strong>${esc(t("world_seed"))}:</strong> ${esc(w.seed)}</div>
+      <div class="muted-text"><strong>${esc(t("world_norm_seed"))}:</strong> ${esc(w.normalized_seed)}</div>
+      <div class="muted-text"><strong>${esc(t("world_gen_ver"))}:</strong> ${esc(w.generator_version)} • <strong>${esc(t("world_rule_ver"))}:</strong> ${esc(w.ruleset_version)}</div>
+      <div class="mono-hash">${esc(w.world_hash)}</div>
     </section>
 
     <section class="card">
-      <h3 class="section-title">${escapeHtml(t("world_progress"))}</h3>
+      <h2 class="section-title">${esc(t("world_progress"))}</h2>
       <div class="flow">
-        <span class="badge" style="border-color:var(--accent);">Properties: ${knownCount} / ${state.catalogs.propertiesList.length}</span>
-        <span class="badge" style="border-color:var(--accent);">${escapeHtml(t("status_observed"))}: ${statusCounts.observed}</span>
-        <span class="badge" style="border-color:var(--success);">${escapeHtml(t("status_confirmed"))}: ${statusCounts.confirmed}</span>
-        <span class="badge" style="border-color:var(--gold);">${escapeHtml(t("status_mastered"))}: ${statusCounts.mastered}</span>
+        <span class="badge">${esc(t("enc_tab_properties"))}: ${knownCount} / ${totalProps}</span>
+        <span class="badge">${esc(t("orders_progress", { solved: state.puzzleMgr.getSolvedCount(), total: state.puzzleMgr.getTotalCount() }))}</span>
       </div>
     </section>
 
     <section class="card">
-      <h3 class="section-title" style="color:var(--purple);">${escapeHtml(t("world_solver_check"))}</h3>
-      <p class="muted-text">
-        Reachable Properties (≤3 steps): <strong>${complexity.reachable_properties_count} / 30</strong><br/>
-        Rare / Mythic Reachable: <strong>${complexity.rare_reachable_count} / 6 • ${complexity.mythic_reachable_count} / 3</strong><br/>
-        Unique Mixture States: <strong>${complexity.unique_states_count}</strong><br/>
-        Avg Discovery Depth: <strong>${complexity.average_discovery_depth}</strong>
-      </p>
+      <h2 class="section-title" style="color:var(--purple)">${esc(t("world_solver_check"))}</h2>
+      <div class="muted-text">Reachable Properties (≤3 steps): <strong>${complexity.reachable_properties_count} / ${totalProps}</strong></div>
+      <div class="muted-text">Unique Mixture States: <strong>${complexity.unique_states_count}</strong></div>
+      <div class="muted-text">Avg Synthesis Depth: <strong>${complexity.average_discovery_depth}</strong></div>
     </section>
   `;
 }
 
-function renderSettings(container) {
-  container.innerHTML = `
+function renderSettings(host) {
+  host.innerHTML = `
     <section class="card">
-      <h2 class="section-title" style="color:var(--gold);">${escapeHtml(t("settings_title"))}</h2>
-
-      <label class="row-between" style="cursor:pointer;">
-        <span><strong>${escapeHtml(t("settings_adaptive_hints"))}</strong></span>
-        <input type="checkbox" id="chk-adaptive" ${state.difficulty.adaptive_hints_enabled ? "checked" : ""} style="width:20px;height:20px;" />
+      <h1 class="section-title">${esc(t("settings_title"))}</h1>
+      <label class="row" style="cursor:pointer">
+        <input type="checkbox" id="chk-adaptive" ${state.difficulty.adaptive_hints_enabled ? "checked" : ""} />
+        <span>${esc(t("settings_adaptive"))}</span>
       </label>
-      <p class="muted-text">${escapeHtml(t("settings_adaptive_desc"))}</p>
+      <p class="muted-text">${esc(t("settings_adaptive_desc"))}</p>
+    </section>
 
-      <h3 class="section-title" style="font-size:0.95rem;">${escapeHtml(t("settings_language"))}</h3>
+    <section class="card">
+      <h2 class="section-title">${esc(t("settings_lang"))}</h2>
       <div class="row">
-        <button type="button" class="btn tab-btn ${state.locale === "ru" ? "active" : ""}" data-lang="ru">Русский (RU)</button>
-        <button type="button" class="btn tab-btn ${state.locale === "en" ? "active" : ""}" data-lang="en">English (EN)</button>
+        <button type="button" class="btn ${state.locale === "ru" ? "chip-active" : ""}" data-lang="ru">Русский (RU)</button>
+        <button type="button" class="btn ${state.locale === "en" ? "chip-active" : ""}" data-lang="en">English (EN)</button>
       </div>
-
-      <button type="button" class="btn btn-success" id="btn-manual-save">💾 ${escapeHtml(t("settings_save_now"))}</button>
-      <button type="button" class="btn btn-danger" id="btn-reset-world">↺ ${escapeHtml(t("settings_reset_world"))}</button>
-
-      <div id="settings-note" class="muted-text" style="color:var(--success);"></div>
     </section>
   `;
 
-  container.querySelector("#chk-adaptive").addEventListener("change", (e) => {
+  host.querySelector("#chk-adaptive").addEventListener("change", (e) => {
     state.difficulty.adaptive_hints_enabled = e.target.checked;
-    saveProgress();
+    persistState();
   });
+  host.querySelectorAll("[data-lang]").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.locale = b.dataset.lang;
+      persistState();
+      render();
+    })
+  );
+}
 
-  container.querySelectorAll("[data-lang]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      state.locale = btn.dataset.lang;
-      saveProgress();
-      renderApp();
-    });
-  });
+function startCrucibleLoop() {
+  if (state.animFrameId) cancelAnimationFrame(state.animFrameId);
+  let phase = 0;
 
-  container.querySelector("#btn-manual-save").addEventListener("click", () => {
-    const res = saveProgress();
-    if (res.ok) {
-      container.querySelector("#settings-note").textContent = t("settings_saved_ok");
+  const draw = () => {
+    const canvas = document.getElementById("crucible-canvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    phase += 0.04;
+    if (state.flashEnergy > 0) state.flashEnergy = Math.max(0, state.flashEnergy - 0.03);
+
+    const cx = w / 2;
+    const cy = h / 2 + 10;
+    const r = 92;
+
+    // Arcane ring
+    ctx.beginPath();
+    ctx.arc(cx, cy, r + 18, 0, Math.PI * 2);
+    ctx.strokeStyle = `rgba(251, 191, 36, ${0.24 + state.flashEnergy * 0.5})`;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    // Flask body
+    ctx.fillStyle = "#0f172a";
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    const activeProps = state.lastRunOutcome?.experiment?.result || [];
+    const fillRatio = activeProps.length ? 0.82 : state.plannedSequence.length / 6;
+
+    if (fillRatio > 0.02) {
+      const cols = activeProps.length
+        ? activeProps.map((pid) => state.catalogs.propertiesById[pid]?.color || "#38bdf8")
+        : state.plannedSequence.map((iid) => {
+            const p0 = state.catalogs.ingredientsById[iid]?.properties?.[0];
+            return state.catalogs.propertiesById[p0]?.color || "#38bdf8";
+          });
+
+      ctx.fillStyle = cols[0] || "#38bdf8";
+      ctx.globalAlpha = 0.42 + state.flashEnergy * 0.35;
+      ctx.beginPath();
+      ctx.arc(cx, cy + (1 - fillRatio) * 18, (r - 8) * (0.45 + 0.5 * fillRatio), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+
+      cols.forEach((c, idx) => {
+        const ang = phase + (idx * Math.PI * 2) / Math.max(1, cols.length);
+        const mx = cx + Math.cos(ang) * (r * 0.48);
+        const my = cy + Math.sin(ang) * (r * 0.34);
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(mx, my, 8, 0, Math.PI * 2);
+        ctx.fill();
+      });
     }
-  });
 
-  container.querySelector("#btn-reset-world").addEventListener("click", () => {
-    createNewWorld(state.world ? state.world.seed : "48291");
-    navigate("laboratory");
-  });
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.stroke();
+
+    state.animFrameId = requestAnimationFrame(draw);
+  };
+  draw();
 }
 
-function renderApp() {
+function render() {
+  if (state.animFrameId) {
+    cancelAnimationFrame(state.animFrameId);
+    state.animFrameId = null;
+  }
   renderChrome();
-  const container = document.getElementById("screen-container");
-  if (state.activeScreen === "main_menu") renderMainMenu(container);
-  else if (state.activeScreen === "laboratory") renderLaboratory(container);
-  else if (state.activeScreen === "discovery_book") renderDiscoveryBook(container);
-  else if (state.activeScreen === "encyclopedia") renderEncyclopedia(container);
-  else if (state.activeScreen === "world_info") renderWorldInfo(container);
-  else if (state.activeScreen === "settings") renderSettings(container);
+  const host = document.getElementById("screen-container");
+  switch (state.activeScreen) {
+    case "laboratory":
+      renderLaboratory(host);
+      break;
+    case "orders":
+      renderOrders(host);
+      break;
+    case "discovery_book":
+      renderDiscoveryBook(host);
+      break;
+    case "encyclopedia":
+      renderEncyclopedia(host);
+      break;
+    case "reaction_map":
+      renderReactionMap(host);
+      break;
+    case "world_info":
+      renderWorldInfo(host);
+      break;
+    case "settings":
+      renderSettings(host);
+      break;
+    default:
+      renderMainMenu(host);
+  }
 }
 
-async function boot() {
+async function init() {
   state.catalogs = await loadCatalogs();
-  state.locale = state.catalogs.worldConfig.default_locale || "ru";
   state.seedDraft = state.catalogs.worldConfig.default_seed || "48291";
-
   document.getElementById("quick-lang-btn").addEventListener("click", () => {
     state.locale = state.locale === "ru" ? "en" : "ru";
-    if (state.world) saveProgress();
-    renderApp();
+    persistState();
+    render();
   });
-
-  const saved = loadSavedWorld();
-  if (!saved.ok) {
-    createNewWorld(state.seedDraft);
-    state.activeScreen = "main_menu";
-  }
-  renderApp();
+  render();
 }
 
-boot();
+init();

@@ -66,6 +66,8 @@ func refresh_screen() -> void:
 						"seed": save_summary["seed"],
 						"exp": save_summary["experiments_count"],
 						"disc": save_summary["discoveries_count"],
+						"solved": save_summary.get("solved_puzzles_count", 0),
+						"total_puzzles": save_summary.get("total_puzzles_count", 20),
 					}
 				),
 				16,

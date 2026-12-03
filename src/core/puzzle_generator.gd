@@ -293,11 +293,17 @@ static func _generate_order_flavor(
 		"multistage": "Grand Distillate",
 	}
 
+	var ru_tpl: String = (
+		"«Мне требуется образец, объединяющий свойства %s.%s "
+		+ "Восстанови последовательность смешивания по законам этого мира»."
+	)
+	var en_tpl: String = (
+		"\"I require a compound uniting %s.%s "
+		+ "Reconstruct a valid mixing sequence using the hidden laws of this world.\""
+	)
 	return {
 		"title_ru": "Заказ №%02d • %s: %s" % [order_num, prefix_ru.get(ptype, "Образец"), primary_ru],
 		"title_en": "Order #%02d • %s: %s" % [order_num, prefix_en.get(ptype, "Sample"), primary_en],
-		"story_ru": "«Мне требуется образец, объединяющий свойства %s.%s Восстанови последовательность смешивания по законам этого мира»."
-		% [", ".join(req_ru), forb_clause_ru],
-		"story_en": "\"I require a compound uniting %s.%s Reconstruct a valid mixing sequence using the hidden laws of this world.\""
-		% [", ".join(req_en), forb_clause_en],
+		"story_ru": ru_tpl % [", ".join(req_ru), forb_clause_ru],
+		"story_en": en_tpl % [", ".join(req_en), forb_clause_en],
 	}

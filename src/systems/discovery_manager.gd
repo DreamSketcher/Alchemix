@@ -47,12 +47,14 @@ func register_experiment_steps(experiment_id: String, steps: Array) -> Array:
 		changed_inputs_in_step = StateCanonicalizer.canonicalize(changed_inputs_in_step)
 
 		for tr in transitions:
+			var rule_id: String = str(tr.get("rule_id", ""))
 			var in_prop: String = str(tr.get("input_property", ""))
 			var reagent: String = str(tr.get("reagent", ""))
 			var out_prop: String = str(tr.get("output_property", ""))
-			var category: String = str(tr.get("category", "common"))
+			var category: String = str(tr.get("category", "standard"))
 			var req_prop: String = str(tr.get("required_property", ""))
-			var pair_key: String = in_prop + "::" + reagent
+			var forb_props: Array = tr.get("forbidden_properties", [])
+			var pair_key: String = rule_id if not rule_id.is_empty() else (in_prop + "::" + reagent)
 
 			if not _discoveries_by_pair.has(pair_key):
 				var disc_id: String = "discovery_%05d" % _next_seq
@@ -60,11 +62,13 @@ func register_experiment_steps(experiment_id: String, steps: Array) -> Array:
 				var initial_ambiguous: bool = simultaneous_count > 1
 				var record: Dictionary = {
 					"id": disc_id,
+					"rule_id": rule_id,
 					"input_property": in_prop,
 					"reagent": reagent,
 					"output_property": out_prop,
 					"category": category,
 					"required_property": req_prop,
+					"forbidden_properties": forb_props.duplicate(),
 					"status": STATUS_OBSERVED,
 					"is_ambiguous": initial_ambiguous,
 					"candidate_inputs": changed_inputs_in_step.duplicate(),
@@ -140,16 +144,19 @@ func verify_hypothesis(discovery_id: String, isolating_experiment_id: String) ->
 
 
 func mark_spoiler_hint_used(input_property: String, reagent: String) -> void:
-	var pair_key: String = input_property + "::" + reagent
-	if _discoveries_by_pair.has(pair_key):
-		_discoveries_by_pair[pair_key]["used_spoiler_hint"] = true
+	for rec in _discoveries_by_pair.values():
+		if str(rec.get("input_property", "")) == input_property and str(rec.get("reagent", "")) == reagent:
+			rec["used_spoiler_hint"] = true
 
 
 func get_rule_status(input_property: String, reagent: String) -> String:
 	var pair_key: String = input_property + "::" + reagent
-	if not _discoveries_by_pair.has(pair_key):
-		return STATUS_UNKNOWN
-	return str(_discoveries_by_pair[pair_key]["status"])
+	if _discoveries_by_pair.has(pair_key):
+		return str(_discoveries_by_pair[pair_key]["status"])
+	for rec in _discoveries_by_pair.values():
+		if str(rec.get("input_property", "")) == input_property and str(rec.get("reagent", "")) == reagent:
+			return str(rec["status"])
+	return STATUS_UNKNOWN
 
 
 func is_rule_known_or_observed(input_property: String, reagent: String) -> bool:
@@ -190,6 +197,33 @@ func get_public_discoveries() -> Array:
 		return str(a.get("id", "")) < str(b.get("id", ""))
 	)
 	return result
+
+
+func get_reaction_graph() -> Dictionary:
+	var nodes_map: Dictionary = {}
+	var edges: Array = []
+	for d in get_public_discoveries():
+		var src: String = str(d.get("input_property", "?"))
+		var dst: String = str(d.get("output_property", ""))
+		if dst.is_empty():
+			continue
+		if src != "?" and not src.is_empty():
+			nodes_map[src] = true
+		nodes_map[dst] = true
+		edges.append({
+			"id": d["id"],
+			"source": src,
+			"target": dst,
+			"reagent": d["reagent"],
+			"category": d["category"],
+			"status": d["status"],
+			"required_property": d.get("required_property", ""),
+		})
+	var nodes: Array[String] = []
+	for k in nodes_map.keys():
+		nodes.append(str(k))
+	nodes.sort()
+	return {"nodes": nodes, "edges": edges}
 
 
 func _to_public_view(rec: Dictionary) -> Dictionary:
@@ -241,14 +275,17 @@ func restore_from_array(saved_discoveries: Array) -> void:
 			var num_part: int = int(did.substr(10))
 			if num_part > max_num:
 				max_num = num_part
-		var pair_key: String = in_prop + "::" + reagent
+		var rid: String = str(item.get("rule_id", ""))
+		var pair_key: String = rid if not rid.is_empty() else (in_prop + "::" + reagent)
 		_discoveries_by_pair[pair_key] = {
 			"id": did,
+			"rule_id": rid,
 			"input_property": in_prop,
 			"reagent": reagent,
 			"output_property": str(item.get("output_property", "")),
-			"category": str(item.get("category", "common")),
+			"category": str(item.get("category", "standard")),
 			"required_property": str(item.get("required_property", "")),
+			"forbidden_properties": item.get("forbidden_properties", []).duplicate(),
 			"status": str(item.get("status", STATUS_OBSERVED)),
 			"is_ambiguous": bool(item.get("is_ambiguous", false)),
 			"candidate_inputs": item.get("candidate_inputs", [in_prop]).duplicate(),

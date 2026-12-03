@@ -1,6 +1,6 @@
 extends Control
-## Encyclopedia screen: Reference codex for the 16 Ingredients, 30 Properties
-## (shrouding undiscovered synthesized properties as `???`), and Reaction Categories.
+## Encyclopedia screen: Reference codex for the 24 Ingredients (across 5 categories),
+## 50 Properties (shrouding undiscovered synthesized properties as `???`), and 4 Reaction Mechanics.
 
 signal navigate_requested(screen_id: String)
 
@@ -70,6 +70,7 @@ func refresh_screen() -> void:
 func _render_substances(vbox: VBoxContainer) -> void:
 	for ing in GameSession.catalogs.get("ingredients_list", []):
 		var iid: String = str(ing.get("id", ""))
+		var icat: String = str(ing.get("category", "reagent"))
 		var card: PanelContainer = PanelContainer.new()
 		card.add_theme_stylebox_override("panel", UITheme.make_panel_style())
 		var cv: VBoxContainer = VBoxContainer.new()
@@ -77,14 +78,14 @@ func _render_substances(vbox: VBoxContainer) -> void:
 
 		var h: HBoxContainer = HBoxContainer.new()
 		var title: Label = UITheme.make_section_title(
-			"%s %s" % [str(ing.get("icon", "•")), GameSession.loc.ingredient_name(iid)], 19
+			"%s %s" % [str(ing.get("icon", "•")), GameSession.loc.ingredient_name(iid)], 18
 		)
 		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(title)
 		var is_base: bool = bool(ing.get("is_base", false))
 		h.add_child(
 			UITheme.make_badge(
-				GameSession.loc.t("enc_base_badge" if is_base else "enc_reagent_badge"),
+				GameSession.loc.ingredient_category_name(icat),
 				UITheme.COLOR_SUCCESS if is_base else UITheme.COLOR_PURPLE
 			)
 		)
@@ -121,31 +122,41 @@ func _render_properties(vbox: VBoxContainer) -> void:
 			top.add_child(nm)
 			top.add_child(
 				UITheme.make_badge(
-					GameSession.loc.property_category_name(str(prop.get("category", ""))), col
+					GameSession.loc.property_category_name(str(prop.get("category", "physical"))),
+					col
 				)
 			)
 			cv.add_child(top)
-			cv.add_child(UITheme.make_body_label(GameSession.loc.property_description(pid), 15))
+			cv.add_child(UITheme.make_body_label(GameSession.loc.property_description(pid), 14))
 		else:
-			cv.add_child(
-				UITheme.make_section_title("? • " + GameSession.loc.t("enc_undiscovered_prop"), 17, UITheme.COLOR_MUTED)
-			)
-			cv.add_child(UITheme.make_body_label(GameSession.loc.t("enc_undiscovered_desc"), 14))
+			cv.add_child(UITheme.make_section_title(GameSession.loc.t("enc_unknown_prop"), 17, UITheme.COLOR_MUTED))
+			cv.add_child(UITheme.make_body_label(GameSession.loc.t("enc_unknown_desc"), 14))
 
 		card.add_child(cv)
 		vbox.add_child(card)
 
 
 func _render_guide(vbox: VBoxContainer) -> void:
+	var gcard: PanelContainer = PanelContainer.new()
+	gcard.add_theme_stylebox_override("panel", UITheme.make_panel_style())
+	gcard.add_child(UITheme.make_body_label(GameSession.loc.t("enc_guide_body"), 16, UITheme.COLOR_TEXT))
+	vbox.add_child(gcard)
+
+	var locale: String = GameSession.loc.get_locale()
 	for rc in GameSession.catalogs.get("reaction_categories_list", []):
-		var cid: String = str(rc.get("id", "common"))
-		var card: PanelContainer = PanelContainer.new()
-		var col: Color = Color(str(rc.get("color", "#38bdf8")))
-		card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, col))
-		var cv: VBoxContainer = VBoxContainer.new()
-		cv.add_theme_constant_override("separation", 6)
-		cv.add_child(UITheme.make_section_title(GameSession.loc.reaction_category_name(cid), 19, col))
-		var desc_key: String = "description_" + GameSession.loc.get_locale()
-		cv.add_child(UITheme.make_body_label(str(rc.get(desc_key, rc.get("description_ru", ""))), 15))
-		card.add_child(cv)
-		vbox.add_child(card)
+		var rcard: PanelContainer = PanelContainer.new()
+		rcard.add_theme_stylebox_override("panel", UITheme.make_panel_style())
+		var rv: VBoxContainer = VBoxContainer.new()
+		rv.add_theme_constant_override("separation", 4)
+		rv.add_child(
+			UITheme.make_section_title(
+				str(rc.get("name_" + locale, rc.get("name_ru", ""))), 18, UITheme.COLOR_GOLD
+			)
+		)
+		rv.add_child(
+			UITheme.make_body_label(
+				str(rc.get("description_" + locale, rc.get("description_ru", ""))), 15
+			)
+		)
+		rcard.add_child(rv)
+		vbox.add_child(rcard)

@@ -1,36 +1,26 @@
 extends Control
-## Laboratory screen: Interactive sequential mixing, animated 2D crucible,
-## causal transformation breakdown, property limit enforcement, and adaptive hints.
+## LaboratoryScreen (`Лаборатория`): Active order tracker, Recipe Sequence Composer
+## (pick & reorder up to 6 ingredients before running), Crucible visual, category-filtered
+## 24-ingredient shelf, and post-experiment GoalEvaluator diagnostic trace.
 
 signal navigate_requested(screen_id: String)
 
-var _crucible_visual: CrucibleCanvas
-var _feedback_message: String = ""
-var _feedback_color: Color = UITheme.COLOR_MUTED
-var _last_step_report: Dictionary = {}
+var _selected_cat: String = "all"
+var _crucible: CrucibleCanvas = null
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	GameSession.world_ready.connect(func(_w: Dictionary) -> void:
-		_last_step_report = {}
-		_feedback_message = ""
-		refresh_screen()
-	)
+	GameSession.crucible_changed.connect(func(_s: Dictionary) -> void: refresh_screen())
+	GameSession.experiment_recorded.connect(func(_e: Dictionary, _d: Array) -> void: refresh_screen(true))
+	GameSession.order_changed.connect(func(_o: Dictionary) -> void: refresh_screen())
 	GameSession.settings_updated.connect(func(_s: Dictionary) -> void: refresh_screen())
-	GameSession.hint_published.connect(_on_hint_published)
 	refresh_screen()
 
 
-func refresh_screen(trigger_flash: bool = false) -> void:
+func refresh_screen(flash_crucible: bool = false) -> void:
 	for child in get_children():
 		child.queue_free()
-
-	if GameSession.current_world.is_empty():
-		GameSession.create_new_world(
-			str(GameSession.catalogs.get("world_config", {}).get("default_seed", "48291")), true
-		)
-		return
 
 	var scroll: ScrollContainer = ScrollContainer.new()
 	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -38,266 +28,264 @@ func refresh_screen(trigger_flash: bool = false) -> void:
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 16)
+	margin.add_theme_constant_override("margin_left", 14)
+	margin.add_theme_constant_override("margin_right", 14)
 	margin.add_theme_constant_override("margin_top", 12)
 	margin.add_theme_constant_override("margin_bottom", 24)
 	scroll.add_child(margin)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 14)
+	vbox.add_theme_constant_override("separation", 12)
 	margin.add_child(vbox)
 
-	var world_cfg: Dictionary = GameSession.catalogs.get("world_config", {})
-	var max_props: int = int(world_cfg.get("max_mixture_properties", 8))
-	var max_comps: int = int(world_cfg.get("max_experiment_components", 4))
-	var min_comps: int = int(world_cfg.get("min_experiment_components", 2))
+	_build_active_order_banner(vbox)
+	_build_composer_and_crucible(vbox, flash_crucible)
+	_build_diagnostics_card(vbox)
+	_build_ingredient_shelf(vbox)
 
-	var exp_mgr: ExperimentManager = GameSession.experiment_mgr
-	var has_mix: bool = exp_mgr.has_active_mixture()
-	var active_state: MixtureState = exp_mgr.get_active_state()
-	var cur_props: Array[String] = []
-	if active_state != null:
-		cur_props = active_state.properties
-	var comp_count: int = exp_mgr.get_active_component_count()
 
-	# 1. Crucible Card
-	var cruc_card: PanelContainer = PanelContainer.new()
-	cruc_card.add_theme_stylebox_override("panel", UITheme.make_panel_style())
-	var cruc_v: VBoxContainer = VBoxContainer.new()
-	cruc_v.add_theme_constant_override("separation", 10)
+func _build_active_order_banner(vbox: VBoxContainer) -> void:
+	var ord: Dictionary = GameSession.puzzle_mgr.get_active_player_view()
+	if ord.is_empty():
+		return
+	var locale: String = GameSession.loc.get_locale()
+	var card: PanelContainer = PanelContainer.new()
+	var bcol: Color = UITheme.COLOR_SUCCESS if bool(ord.get("solved", false)) else UITheme.COLOR_GOLD
+	card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, bcol, 12, 12, 1))
+	var cv: VBoxContainer = VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 6)
 
-	var top_bar: HBoxContainer = HBoxContainer.new()
-	var title_lbl: Label = UITheme.make_section_title(GameSession.loc.t("lab_crucible_title"), 20)
-	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	top_bar.add_child(title_lbl)
-
-	var hint_btn: Button = Button.new()
-	hint_btn.text = GameSession.loc.t(
-		"lab_btn_hint", {"level": GameSession.difficulty_mgr.current_level}
+	var top_h: HBoxContainer = HBoxContainer.new()
+	var title_lbl: Label = UITheme.make_section_title(
+		str(ord.get("title_" + locale, ord.get("title_ru", ""))), 17, UITheme.COLOR_GOLD
 	)
-	UITheme.apply_button_style(hint_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_GOLD, 40)
-	hint_btn.pressed.connect(func() -> void: GameSession.request_hint(true))
-	top_bar.add_child(hint_btn)
-	cruc_v.add_child(top_bar)
+	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_h.add_child(title_lbl)
 
-	_crucible_visual = CrucibleCanvas.new()
+	var details_btn: Button = Button.new()
+	details_btn.text = GameSession.loc.t("nav_orders") + " →"
+	UITheme.apply_button_style(details_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 38)
+	details_btn.pressed.connect(func() -> void: navigate_requested.emit("orders"))
+	top_h.add_child(details_btn)
+	cv.add_child(top_h)
+
+	var gflow: HFlowContainer = HFlowContainer.new()
+	gflow.add_theme_constant_override("h_separation", 6)
+	var goal: Dictionary = ord.get("goal", {})
+	for pid in goal.get("required_properties", []):
+		gflow.add_child(UITheme.make_badge("✓ " + GameSession.loc.property_name(str(pid)), UITheme.COLOR_SUCCESS))
+	for fpid in goal.get("forbidden_properties", []):
+		gflow.add_child(UITheme.make_badge("✕ " + GameSession.loc.property_name(str(fpid)), UITheme.COLOR_DANGER))
+	var max_ops: int = int(ord.get("constraints", {}).get("max_operations", 6))
+	gflow.add_child(UITheme.make_badge("≤ %d" % max_ops, UITheme.COLOR_WARN))
+	cv.add_child(gflow)
+	card.add_child(cv)
+	vbox.add_child(card)
+
+
+func _build_composer_and_crucible(vbox: VBoxContainer, flash: bool) -> void:
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override("panel", UITheme.make_panel_style())
+	var cv: VBoxContainer = VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 10)
+
+	cv.add_child(UITheme.make_section_title(GameSession.loc.t("lab_composer_title"), 19, UITheme.COLOR_ACCENT))
+	cv.add_child(UITheme.make_body_label(GameSession.loc.t("lab_composer_hint"), 14))
+
+	_crucible = CrucibleCanvas.new()
+	_crucible.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var colors: Array[Color] = []
 	var props_by_id: Dictionary = GameSession.catalogs.get("properties_by_id", {})
-	for pid in cur_props:
-		var col_hex: String = str(props_by_id.get(pid, {}).get("color", "#38bdf8"))
-		colors.append(Color(col_hex))
-	_crucible_visual.set_mixture_visual(
-		colors, float(cur_props.size()) / float(maxi(1, max_props)), trigger_flash
-	)
-	cruc_v.add_child(_crucible_visual)
+	var last_exp: Dictionary = GameSession.last_run_outcome.get("experiment", {})
+	for pid in last_exp.get("result", []):
+		colors.append(Color(str(props_by_id.get(str(pid), {}).get("color", "#38bdf8"))))
+	var seq: Array[String] = GameSession.planned_sequence
+	var fill_r: float = float(seq.size()) / 6.0 if colors.is_empty() else 0.85
+	_crucible.set_mixture_visual(colors, fill_r, flash)
+	cv.add_child(_crucible)
 
-	# Meters
-	var meters_row: HBoxContainer = HBoxContainer.new()
-	meters_row.add_theme_constant_override("separation", 12)
-	meters_row.add_child(
-		UITheme.make_badge(
-			GameSession.loc.t("lab_properties_count", {"current": cur_props.size(), "max": max_props}),
-			UITheme.COLOR_ACCENT if cur_props.size() < max_props else UITheme.COLOR_WARN
-		)
-	)
-	meters_row.add_child(
-		UITheme.make_badge(
-			GameSession.loc.t("lab_components_count", {"current": comp_count, "max": max_comps}),
-			UITheme.COLOR_PURPLE
-		)
-	)
-	cruc_v.add_child(meters_row)
-
-	# Active chain & property badges
-	if not has_mix:
-		cruc_v.add_child(UITheme.make_body_label(GameSession.loc.t("lab_empty_prompt"), 16))
+	# Planned sequence slots with reorder & remove buttons
+	if seq.is_empty():
+		cv.add_child(UITheme.make_body_label(GameSession.loc.t("lab_empty_crucible"), 15, UITheme.COLOR_MUTED))
 	else:
-		var chain_names: PackedStringArray = PackedStringArray()
-		chain_names.append(GameSession.loc.ingredient_name(exp_mgr.get_active_base_id()))
-		for r_id in exp_mgr.get_active_sequence():
-			chain_names.append("+ " + GameSession.loc.ingredient_name(r_id))
-		cruc_v.add_child(UITheme.make_body_label(" ".join(chain_names), 16, UITheme.COLOR_GOLD))
+		for idx in range(seq.size()):
+			_build_composer_slot_row(cv, idx, seq[idx], seq.size())
 
-		var prop_flow: HFlowContainer = HFlowContainer.new()
-		prop_flow.add_theme_constant_override("h_separation", 6)
-		prop_flow.add_theme_constant_override("v_separation", 6)
-		for pid in cur_props:
-			var p_entry: Dictionary = props_by_id.get(pid, {})
-			var sym: String = str(p_entry.get("symbol", "•"))
-			var p_col: Color = Color(str(p_entry.get("color", "#38bdf8")))
-			prop_flow.add_child(
-				UITheme.make_badge(sym + " " + GameSession.loc.property_name(pid), p_col)
-			)
-		cruc_v.add_child(prop_flow)
+	# Action row: Run Hypothesis / Clear / Hint
+	var act_row: HFlowContainer = HFlowContainer.new()
+	act_row.add_theme_constant_override("h_separation", 8)
+	act_row.add_theme_constant_override("v_separation", 8)
 
-	# Action buttons
-	var actions_row: HBoxContainer = HBoxContainer.new()
-	actions_row.add_theme_constant_override("separation", 10)
-	var fin_btn: Button = Button.new()
-	fin_btn.text = GameSession.loc.t("lab_btn_finalize")
-	fin_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	fin_btn.disabled = comp_count < min_comps
-	UITheme.apply_button_style(fin_btn, Color("#15803d"), UITheme.COLOR_SUCCESS, 48)
-	fin_btn.pressed.connect(_on_finalize_pressed)
-	actions_row.add_child(fin_btn)
+	var run_btn: Button = Button.new()
+	run_btn.text = "▶ " + GameSession.loc.t("lab_run_sequence")
+	run_btn.disabled = seq.size() < 2
+	run_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.apply_button_style(run_btn, Color("#15803d"), UITheme.COLOR_SUCCESS, 48)
+	run_btn.pressed.connect(func() -> void: GameSession.execute_planned_sequence(true))
+	act_row.add_child(run_btn)
 
 	var clr_btn: Button = Button.new()
-	clr_btn.text = GameSession.loc.t("lab_btn_reset")
-	clr_btn.disabled = not has_mix
+	clr_btn.text = GameSession.loc.t("lab_reset")
+	clr_btn.disabled = seq.is_empty()
 	UITheme.apply_button_style(clr_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 48)
-	clr_btn.pressed.connect(_on_clear_pressed)
-	actions_row.add_child(clr_btn)
-	cruc_v.add_child(actions_row)
+	clr_btn.pressed.connect(func() -> void: GameSession.clear_planned_sequence())
+	act_row.add_child(clr_btn)
 
-	if not _feedback_message.is_empty():
-		cruc_v.add_child(UITheme.make_body_label(_feedback_message, 16, _feedback_color))
+	var hint_btn: Button = Button.new()
+	hint_btn.text = "💡 " + GameSession.loc.t("lab_hint")
+	UITheme.apply_button_style(hint_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_GOLD, 48)
+	hint_btn.pressed.connect(func() -> void: GameSession.request_hint(true))
+	act_row.add_child(hint_btn)
 
-	cruc_card.add_child(cruc_v)
-	vbox.add_child(cruc_card)
+	cv.add_child(act_row)
+	card.add_child(cv)
+	vbox.add_child(card)
 
-	# 2. Causal Reaction Breakdown
-	if not _last_step_report.is_empty() and bool(_last_step_report.get("ok", false)):
-		var log_card: PanelContainer = PanelContainer.new()
-		log_card.add_theme_stylebox_override(
-			"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 12, 12, 1)
+
+func _build_composer_slot_row(cv: VBoxContainer, idx: int, ing_id: String, total: int) -> void:
+	var ing_meta: Dictionary = GameSession.catalogs.get("ingredients_by_id", {}).get(ing_id, {})
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+
+	var role_lbl: String = "1 • Основа" if idx == 0 else str(idx + 1)
+	row.add_child(UITheme.make_badge(role_lbl, UITheme.COLOR_GOLD if idx == 0 else UITheme.COLOR_ACCENT))
+
+	var nm: Label = UITheme.make_section_title(
+		"%s %s" % [str(ing_meta.get("icon", "•")), GameSession.loc.ingredient_name(ing_id)], 16
+	)
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(nm)
+
+	var up_btn: Button = Button.new()
+	up_btn.text = "▲"
+	up_btn.disabled = idx == 0
+	UITheme.apply_button_style(up_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 38)
+	up_btn.pressed.connect(func() -> void: GameSession.swap_planned_slots(idx, idx - 1))
+	row.add_child(up_btn)
+
+	var dn_btn: Button = Button.new()
+	dn_btn.text = "▼"
+	dn_btn.disabled = idx >= total - 1
+	UITheme.apply_button_style(dn_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 38)
+	dn_btn.pressed.connect(func() -> void: GameSession.swap_planned_slots(idx, idx + 1))
+	row.add_child(dn_btn)
+
+	var rm_btn: Button = Button.new()
+	rm_btn.text = "✕"
+	UITheme.apply_button_style(rm_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_DANGER, 38)
+	rm_btn.pressed.connect(func() -> void: GameSession.remove_planned_slot(idx))
+	row.add_child(rm_btn)
+
+	cv.add_child(row)
+
+
+func _build_diagnostics_card(vbox: VBoxContainer) -> void:
+	if GameSession.last_run_outcome.is_empty():
+		return
+	var out: Dictionary = GameSession.last_run_outcome
+	var card: PanelContainer = PanelContainer.new()
+	var eval_block: Dictionary = out.get("order_evaluation", {})
+	var solved: bool = bool(eval_block.get("solved", false))
+	var bcol: Color = UITheme.COLOR_SUCCESS if solved else UITheme.COLOR_ACCENT
+	card.add_theme_stylebox_override("panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, bcol, 14, 14, 1))
+	var cv: VBoxContainer = VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 8)
+
+	cv.add_child(UITheme.make_section_title(GameSession.loc.t("diag_title"), 18, bcol))
+
+	if not bool(out.get("ok", false)):
+		cv.add_child(
+			UITheme.make_body_label(
+				GameSession.loc.t("err_" + str(out.get("error", "overflow"))), 15, UITheme.COLOR_DANGER
+			)
 		)
-		var log_v: VBoxContainer = VBoxContainer.new()
-		log_v.add_theme_constant_override("separation", 6)
-		log_v.add_child(UITheme.make_section_title(GameSession.loc.t("lab_reaction_log"), 17, UITheme.COLOR_ACCENT))
-		var trans: Array = _last_step_report.get("transitions", [])
-		if trans.is_empty():
-			log_v.add_child(UITheme.make_body_label(GameSession.loc.t("lab_no_transitions"), 15))
-		else:
-			var multi: bool = trans.size() > 1
-			for tr in trans:
-				var in_name: String = (
-					"?"
-					if multi
-					else GameSession.loc.property_name(str(tr["input_property"]))
-				)
-				var reag_name: String = GameSession.loc.ingredient_name(str(tr["reagent"]))
-				var out_name: String = GameSession.loc.property_name(str(tr["output_property"]))
-				log_v.add_child(
-					UITheme.make_body_label(
-						"%s + %s → %s" % [in_name, reag_name, out_name], 16, UITheme.COLOR_GOLD
-					)
-				)
-			if multi:
-				log_v.add_child(
-					UITheme.make_body_label(
-						GameSession.loc.t("book_ambiguous_note"), 14, UITheme.COLOR_WARN
-					)
-				)
-		log_card.add_child(log_v)
-		vbox.add_child(log_card)
-
-	# 3. Ingredient Selector Shelf (Base Substances when empty, 16 Reagents when active)
-	var shelf_card: PanelContainer = PanelContainer.new()
-	shelf_card.add_theme_stylebox_override("panel", UITheme.make_panel_style())
-	var shelf_v: VBoxContainer = VBoxContainer.new()
-	shelf_v.add_theme_constant_override("separation", 10)
-
-	var ings_by_id: Dictionary = GameSession.catalogs.get("ingredients_by_id", {})
-	if not has_mix:
-		shelf_v.add_child(UITheme.make_section_title(GameSession.loc.t("lab_select_base"), 19))
-		var base_grid: GridContainer = GridContainer.new()
-		base_grid.columns = 2
-		base_grid.add_theme_constant_override("h_separation", 8)
-		base_grid.add_theme_constant_override("v_separation", 8)
-		for bid in GameSession.catalogs.get("base_ingredient_ids", []):
-			base_grid.add_child(_make_ingredient_button(bid, ings_by_id[bid], true))
-		shelf_v.add_child(base_grid)
 	else:
-		shelf_v.add_child(UITheme.make_section_title(GameSession.loc.t("lab_select_reagent"), 19))
-		var reag_grid: GridContainer = GridContainer.new()
-		reag_grid.columns = 2
-		reag_grid.add_theme_constant_override("h_separation", 8)
-		reag_grid.add_theme_constant_override("v_separation", 8)
-		for rid in GameSession.catalogs.get("all_ingredient_ids", []):
-			var btn: Button = _make_ingredient_button(rid, ings_by_id[rid], false)
-			btn.disabled = comp_count >= max_comps
-			reag_grid.add_child(btn)
-		shelf_v.add_child(reag_grid)
+		var exp_rec: Dictionary = out.get("experiment", {})
+		var pflow: HFlowContainer = HFlowContainer.new()
+		pflow.add_theme_constant_override("h_separation", 6)
+		for pid in exp_rec.get("result", []):
+			pflow.add_child(UITheme.make_badge(GameSession.loc.property_name(str(pid)), UITheme.COLOR_ACCENT))
+		cv.add_child(pflow)
 
-	shelf_card.add_child(shelf_v)
-	vbox.add_child(shelf_card)
+		for diag in eval_block.get("diagnostics", []):
+			var sev: String = str(diag.get("severity", "info"))
+			var dcol: Color = UITheme.COLOR_WARN
+			if sev == "success":
+				dcol = UITheme.COLOR_SUCCESS
+			elif sev == "error":
+				dcol = UITheme.COLOR_DANGER
+			cv.add_child(UITheme.make_body_label(GameSession.loc.format_diagnostic(diag), 15, dcol))
 
-
-func _make_ingredient_button(ing_id: String, ing_def: Dictionary, is_base_pick: bool) -> Button:
-	var btn: Button = Button.new()
-	btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var prop_labels: PackedStringArray = PackedStringArray()
-	for p in ing_def.get("properties", []):
-		prop_labels.append(GameSession.loc.property_name(str(p)))
-	btn.text = "%s %s\n[%s]" % [
-		str(ing_def.get("icon", "•")),
-		GameSession.loc.ingredient_name(ing_id),
-		", ".join(prop_labels),
-	]
-	UITheme.apply_button_style(btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 62)
-	if is_base_pick:
-		btn.pressed.connect(func() -> void: _on_base_selected(ing_id))
-	else:
-		btn.pressed.connect(func() -> void: _on_reagent_added(ing_id))
-	return btn
+	card.add_child(cv)
+	vbox.add_child(card)
 
 
-func _on_base_selected(base_id: String) -> void:
-	_last_step_report = {}
-	_feedback_message = ""
-	GameSession.select_crucible_base(base_id)
-	refresh_screen(true)
+func _build_ingredient_shelf(vbox: VBoxContainer) -> void:
+	vbox.add_child(UITheme.make_section_title(GameSession.loc.t("lab_ingredients"), 19))
 
+	var cat_flow: HFlowContainer = HFlowContainer.new()
+	cat_flow.add_theme_constant_override("h_separation", 6)
+	cat_flow.add_theme_constant_override("v_separation", 6)
+	var cat_ids: Array = ["all", "base", "reagent", "catalyst", "modifier", "rare_component"]
+	for cid in cat_ids:
+		var cbtn: Button = Button.new()
+		cbtn.text = (
+			GameSession.loc.t("orders_filter_all")
+			if cid == "all"
+			else GameSession.loc.ingredient_category_name(str(cid))
+		)
+		var active: bool = _selected_cat == cid
+		UITheme.apply_button_style(
+			cbtn,
+			Color("#1e3a8a") if active else UITheme.COLOR_SURFACE_ALT,
+			UITheme.COLOR_ACCENT if active else UITheme.COLOR_BORDER,
+			38
+		)
+		cbtn.pressed.connect(func() -> void:
+			_selected_cat = str(cid)
+			refresh_screen()
+		)
+		cat_flow.add_child(cbtn)
+	vbox.add_child(cat_flow)
 
-func _on_reagent_added(reagent_id: String) -> void:
-	var res: Dictionary = GameSession.add_crucible_reagent(reagent_id)
-	if not bool(res.get("ok", false)):
-		var err: String = str(res.get("error", ""))
-		var world_cfg: Dictionary = GameSession.catalogs.get("world_config", {})
-		if err == "max_properties_exceeded":
-			_feedback_message = GameSession.loc.t(
-				"lab_err_limit", {"max": world_cfg.get("max_mixture_properties", 8)}
+	for ing in GameSession.catalogs.get("ingredients_list", []):
+		var icat: String = str(ing.get("category", "reagent"))
+		if _selected_cat != "all" and icat != _selected_cat:
+			continue
+		var iid: String = str(ing.get("id", ""))
+		var icard: PanelContainer = PanelContainer.new()
+		icard.add_theme_stylebox_override("panel", UITheme.make_panel_style())
+		var ih: HBoxContainer = HBoxContainer.new()
+		ih.add_theme_constant_override("separation", 10)
+
+		var iv: VBoxContainer = VBoxContainer.new()
+		iv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		iv.add_child(
+			UITheme.make_section_title(
+				"%s %s" % [str(ing.get("icon", "•")), GameSession.loc.ingredient_name(iid)], 17
 			)
-		elif err == "max_components_reached":
-			_feedback_message = GameSession.loc.t(
-				"lab_err_max_comp", {"max": world_cfg.get("max_experiment_components", 4)}
+		)
+		var props_names: PackedStringArray = PackedStringArray()
+		for pid in ing.get("properties", []):
+			props_names.append(GameSession.loc.property_name(str(pid)))
+		iv.add_child(
+			UITheme.make_body_label(
+				"%s • %s" % [
+					GameSession.loc.ingredient_category_name(icat),
+					", ".join(props_names),
+				],
+				13,
+				UITheme.COLOR_MUTED
 			)
-		else:
-			_feedback_message = err
-		_feedback_color = UITheme.COLOR_DANGER
-		refresh_screen(false)
-		return
+		)
+		ih.add_child(iv)
 
-	_last_step_report = res
-	_feedback_message = ""
-	refresh_screen(true)
+		var add_btn: Button = Button.new()
+		add_btn.text = "+ " + GameSession.loc.t("lab_add_slot")
+		UITheme.apply_button_style(add_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 44)
+		add_btn.pressed.connect(func() -> void: GameSession.append_to_planned_sequence(iid))
+		ih.add_child(add_btn)
 
-
-func _on_finalize_pressed() -> void:
-	var outcome: Dictionary = GameSession.finalize_crucible(true)
-	if not bool(outcome.get("ok", false)):
-		_feedback_message = GameSession.loc.t("lab_err_min_comp", {"min": 2})
-		_feedback_color = UITheme.COLOR_WARN
-		refresh_screen(false)
-		return
-
-	var exp_rec: Dictionary = outcome["experiment"]
-	_last_step_report = {}
-	_feedback_message = GameSession.loc.t("lab_exp_saved", {"id": exp_rec["id"]})
-	_feedback_color = UITheme.COLOR_SUCCESS
-	refresh_screen(true)
-
-
-func _on_clear_pressed() -> void:
-	_last_step_report = {}
-	_feedback_message = ""
-	GameSession.reset_crucible()
-	refresh_screen(false)
-
-
-func _on_hint_published(hint_info: Dictionary) -> void:
-	_feedback_message = str(hint_info.get("text", ""))
-	_feedback_color = UITheme.COLOR_GOLD
-	refresh_screen(false)
+		icard.add_child(ih)
+		vbox.add_child(icard)

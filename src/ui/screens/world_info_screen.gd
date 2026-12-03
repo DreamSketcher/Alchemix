@@ -113,13 +113,20 @@ func refresh_screen() -> void:
 	var sv: VBoxContainer = VBoxContainer.new()
 	sv.add_theme_constant_override("separation", 6)
 	sv.add_child(UITheme.make_section_title(GameSession.loc.t("world_solver_check"), 19, UITheme.COLOR_PURPLE))
+	var solv_tpl: String = (
+		"Reachable Properties (≤3 steps): %d / %d\nUnique Mixture States: %d\n"
+		+ "Avg Synthesis Depth: %.2f\nCampaign Orders Solved: %d / %d"
+	)
 	sv.add_child(
 		UITheme.make_body_label(
-			"Reachable Properties (≤3 steps): %d / 30\nUnique Mixture States: %d\nAvg Synthesis Depth: %.2f"
+			solv_tpl
 			% [
 				int(complexity["reachable_properties_count"]),
+				int(prog["total_count"]),
 				int(complexity["unique_states_count"]),
 				float(complexity["average_discovery_depth"]),
+				GameSession.puzzle_mgr.get_solved_count(),
+				GameSession.puzzle_mgr.get_total_count(),
 			],
 			15
 		)

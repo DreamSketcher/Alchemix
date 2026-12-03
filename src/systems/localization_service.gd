@@ -97,23 +97,25 @@ func reaction_category_name(cat_id: String) -> String:
 
 func format_diagnostic(diag: Dictionary) -> String:
 	var code: String = str(diag.get("code", ""))
-	if code == "target_property_met":
-		return t("diag_met", {"prop": property_name(str(diag.get("property", "")))})
-	if code == "property_lost":
-		return t("diag_lost", {"prop": property_name(str(diag.get("property", "")))})
-	if code == "target_property_missing":
-		return t("diag_missing", {"prop": property_name(str(diag.get("property", "")))})
-	if code == "forbidden_property_present":
-		return t("diag_forbidden", {"prop": property_name(str(diag.get("property", "")))})
-	if code == "unwanted_instability":
-		return t("diag_instability")
-	if code == "max_operations_exceeded":
-		return t(
-			"diag_ops_exceeded",
-			{"used": diag.get("used", 0), "max": diag.get("max", 6)}
-		)
-	if code == "required_category_missing":
-		return t("diag_cat_missing", {"cat": ingredient_category_name(str(diag.get("category", "")))})
-	if code == "puzzle_solved":
-		return t("diag_solved")
-	return str(diag.get("detail", code))
+	var out: String = str(diag.get("detail", code))
+	match code:
+		"target_property_met":
+			out = t("diag_met", {"prop": property_name(str(diag.get("property", "")))})
+		"property_lost":
+			out = t("diag_lost", {"prop": property_name(str(diag.get("property", "")))})
+		"target_property_missing":
+			out = t("diag_missing", {"prop": property_name(str(diag.get("property", "")))})
+		"forbidden_property_present":
+			out = t("diag_forbidden", {"prop": property_name(str(diag.get("property", "")))})
+		"unwanted_instability":
+			out = t("diag_instability")
+		"max_operations_exceeded":
+			out = t("diag_ops_exceeded", {"used": diag.get("used", 0), "max": diag.get("max", 6)})
+		"required_category_missing":
+			out = t(
+				"diag_cat_missing",
+				{"cat": ingredient_category_name(str(diag.get("category", "")))}
+			)
+		"puzzle_solved":
+			out = t("diag_solved")
+	return out

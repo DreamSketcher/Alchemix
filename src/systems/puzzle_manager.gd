@@ -3,14 +3,13 @@ extends RefCounted
 ## Manages the 20 campaign commissions for the active Seed world, tracks solved status,
 ## unlocked clue counts, attempt diagnostics, and between-puzzle difficulty adaptation (1..8).
 
+var recommended_difficulty: int = 1
 var _puzzles_internal: Array = []
 var _active_puzzle_id: String = ""
 var _solved_by_id: Dictionary = {}
 var _unlocked_clues_by_id: Dictionary = {}
 var _attempts_by_id: Dictionary = {}
 var _last_diagnostics: Array = []
-
-var recommended_difficulty: int = 1
 var _default_open_clues: int = 2
 
 
