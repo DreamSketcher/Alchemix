@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#141829"/>
+      <stop offset="100%" stop-color="#0b0e18"/>
+    </linearGradient>
+    <linearGradient id="potion" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fbbf24"/>
+      <stop offset="100%" stop-color="#d97706"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="52" fill="url(#bg)"/>
+  <circle cx="128" cy="136" r="88" fill="none" stroke="url(#gold)" stroke-width="3" stroke-dasharray="8 6" opacity="0.55"/>
+  <polygon points="128,36 214,186 42,186" fill="none" stroke="url(#gold)" stroke-width="2.5" opacity="0.35"/>
+  <path d="M104 52 H152 V64 L144 72 V102 L192 178 C200 191 191 208 175 208 H81 C65 208 56 191 64 178 L112 102 V72 L104 64 Z" fill="#1e243b" stroke="#94a3b8" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M77 166 C98 156 116 174 138 164 C156 156 170 162 181 170 L186 178 C192 188 185 200 173 200 H83 C71 200 64 188 70 178 Z" fill="url(#potion)"/>
+  <circle cx="108" cy="178" r="6" fill="#e0f2fe" opacity="0.85"/>
+  <circle cx="142" cy="184" r="9" fill="#f3e8ff" opacity="0.75"/>
+  <circle cx="128" cy="142" r="5" fill="#bae6fd" opacity="0.9"/>
+  <circle cx="128" cy="36" r="6" fill="url(#gold)"/>
+</svg>
