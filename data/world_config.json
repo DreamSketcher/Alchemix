@@ -1,0 +1,28 @@
+{
+  "generator_version": "1.0.0",
+  "ruleset_version": "1.0.0",
+  "default_seed": "48291",
+  "preset_seeds": [
+    "48291",
+    "AURORA-7",
+    "HERMES-314",
+    "OBSIDIAN-99"
+  ],
+  "base_substances_count": 10,
+  "ingredients_count": 16,
+  "properties_count": 30,
+  "max_mixture_properties": 8,
+  "min_experiment_components": 2,
+  "max_experiment_components": 4,
+  "reaction_categories_count": 3,
+  "max_seed_length": 128,
+  "save_version": 1,
+  "save_file_path": "user://savegame.json",
+  "save_tmp_path": "user://savegame.tmp.json",
+  "save_backup_path": "user://savegame.bak.json",
+  "default_locale": "ru",
+  "supported_locales": [
+    "ru",
+    "en"
+  ]
+}

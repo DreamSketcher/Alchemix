@@ -1,0 +1,244 @@
+{
+  "ingredients": [
+    {
+      "id": "water",
+      "name": "Вода",
+      "name_ru": "Вода",
+      "name_en": "Water",
+      "is_base": true,
+      "properties": [
+        "liquid",
+        "cold"
+      ],
+      "color": "#38bdf8",
+      "icon": "💧",
+      "description_ru": "Чистая ключевая вода — классическая основа растворения.",
+      "description_en": "Pure spring water — classic solvent base."
+    },
+    {
+      "id": "fire",
+      "name": "Огонь",
+      "name_ru": "Огонь",
+      "name_en": "Fire",
+      "is_base": true,
+      "properties": [
+        "heat",
+        "luminescent"
+      ],
+      "color": "#f97316",
+      "icon": "🔥",
+      "description_ru": "Живое пламя алхимической горелки, несущее жар и свет.",
+      "description_en": "Living alchemical flame carrying heat and light."
+    },
+    {
+      "id": "quartz",
+      "name": "Кварц",
+      "name_ru": "Кварц",
+      "name_en": "Quartz",
+      "is_base": true,
+      "properties": [
+        "solid",
+        "mineral"
+      ],
+      "color": "#cbd5e1",
+      "icon": "💎",
+      "description_ru": "Прозрачный горный камень строгой природной формы.",
+      "description_en": "Clear mountain stone of sturdy mineral form."
+    },
+    {
+      "id": "ash",
+      "name": "Пепел",
+      "name_ru": "Пепел",
+      "name_en": "Ash",
+      "is_base": true,
+      "properties": [
+        "dust",
+        "alkaline"
+      ],
+      "color": "#9ca3af",
+      "icon": "⚱",
+      "description_ru": "Тонкая древесная зола со щелочными свойствами.",
+      "description_en": "Fine hearth ash rich in alkaline residue."
+    },
+    {
+      "id": "moss",
+      "name": "Мох",
+      "name_ru": "Мох",
+      "name_en": "Moss",
+      "is_base": true,
+      "properties": [
+        "organic",
+        "liquid"
+      ],
+      "color": "#4ade80",
+      "icon": "🌿",
+      "description_ru": "Влажный пещерный мох, насыщенный природными соками.",
+      "description_en": "Damp cavern moss saturated with botanical sap."
+    },
+    {
+      "id": "sulfur",
+      "name": "Сера",
+      "name_ru": "Сера",
+      "name_en": "Sulfur",
+      "is_base": true,
+      "properties": [
+        "dust",
+        "heat"
+      ],
+      "color": "#eab308",
+      "icon": "🟡",
+      "description_ru": "Горючий жёлтый порошок вулканического происхождения.",
+      "description_en": "Combustible yellow powder from volcanic vents."
+    },
+    {
+      "id": "copper",
+      "name": "Медь",
+      "name_ru": "Медь",
+      "name_en": "Copper",
+      "is_base": true,
+      "properties": [
+        "solid",
+        "conductive"
+      ],
+      "color": "#fb923c",
+      "icon": "⚙",
+      "description_ru": "Ковкий металл, превосходно проводящий энергию.",
+      "description_en": "Malleable metal that conducts energy effortlessly."
+    },
+    {
+      "id": "mist",
+      "name": "Туман",
+      "name_ru": "Туман",
+      "name_en": "Mist",
+      "is_base": true,
+      "properties": [
+        "vapor",
+        "cold"
+      ],
+      "color": "#93c5fd",
+      "icon": "🌫",
+      "description_ru": "Холодная утренняя дымка, собранная в герметичную колбу.",
+      "description_en": "Chilled dawn vapor captured in a sealed flask."
+    },
+    {
+      "id": "vitriol",
+      "name": "Купорос",
+      "name_ru": "Купорос",
+      "name_en": "Vitriol",
+      "is_base": true,
+      "properties": [
+        "liquid",
+        "acidic"
+      ],
+      "color": "#84cc16",
+      "icon": "🧪",
+      "description_ru": "Едкий кислотный раствор изумрудного оттенка.",
+      "description_en": "Sharp emerald acidic solution."
+    },
+    {
+      "id": "amber",
+      "name": "Янтарь",
+      "name_ru": "Янтарь",
+      "name_en": "Amber",
+      "is_base": true,
+      "properties": [
+        "solid",
+        "organic"
+      ],
+      "color": "#f59e0b",
+      "icon": "🟠",
+      "description_ru": "Застывшая древняя смола, хранящая память живого леса.",
+      "description_en": "Fossilized golden resin preserving ancient forest essence."
+    },
+    {
+      "id": "crystal",
+      "name": "Кристалл",
+      "name_ru": "Кристалл",
+      "name_en": "Crystal",
+      "is_base": false,
+      "properties": [
+        "mineral",
+        "luminescent"
+      ],
+      "color": "#818cf8",
+      "icon": "🔷",
+      "description_ru": "Светящийся призматический реагент для тонкой фокусировки.",
+      "description_en": "Luminous prismatic reagent used for fine focusing."
+    },
+    {
+      "id": "mercury",
+      "name": "Ртуть",
+      "name_ru": "Ртуть",
+      "name_en": "Mercury",
+      "is_base": false,
+      "properties": [
+        "liquid",
+        "conductive"
+      ],
+      "color": "#e2e8f0",
+      "icon": "☿",
+      "description_ru": "Жидкое серебро алхимиков, связывающее металлы и токи.",
+      "description_en": "Quicksilver binding metals and energetic currents."
+    },
+    {
+      "id": "salt",
+      "name": "Соль",
+      "name_ru": "Соль",
+      "name_en": "Salt",
+      "is_base": false,
+      "properties": [
+        "mineral",
+        "alkaline"
+      ],
+      "color": "#f8fafc",
+      "icon": "🧂",
+      "description_ru": "Кристаллический фиксатор, закрепляющий изменчивые свойства.",
+      "description_en": "Crystalline fixative that stabilizes shifting traits."
+    },
+    {
+      "id": "spore",
+      "name": "Спора",
+      "name_ru": "Спора",
+      "name_en": "Spore",
+      "is_base": false,
+      "properties": [
+        "organic",
+        "vapor"
+      ],
+      "color": "#34d399",
+      "icon": "🍄",
+      "description_ru": "Летучее биологическое семя глубинных грибниц.",
+      "description_en": "Airborne botanical seed from subterranean mycelium."
+    },
+    {
+      "id": "frost_shard",
+      "name": "Ледяной осколок",
+      "name_ru": "Ледяной осколок",
+      "name_en": "Frost Shard",
+      "is_base": false,
+      "properties": [
+        "solid",
+        "cold"
+      ],
+      "color": "#60a5fa",
+      "icon": "🧊",
+      "description_ru": "Нетающий кристалл вечной мерзлоты для резкого охлаждения.",
+      "description_en": "Unmelting permafrost splinter for rapid quenching."
+    },
+    {
+      "id": "cinder",
+      "name": "Окалина",
+      "name_ru": "Окалина",
+      "name_en": "Cinder",
+      "is_base": false,
+      "properties": [
+        "acidic",
+        "conductive"
+      ],
+      "color": "#fb7185",
+      "icon": "✴",
+      "description_ru": "Едкий металлический шлак кузнечного горна.",
+      "description_en": "Reactive metallic slag forged in intense heat."
+    }
+  ]
+}

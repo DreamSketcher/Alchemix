@@ -1,0 +1,49 @@
+{
+  "categories": [
+    {
+      "id": "common",
+      "name": "Обычная",
+      "name_ru": "Обычная",
+      "name_en": "Common",
+      "spawn_probability": 0.22,
+      "min_rules": 30,
+      "max_rules": 42,
+      "requires_catalyst": false,
+      "allowed_input_tiers": [0, 1],
+      "allowed_output_tiers": [1, 0],
+      "color": "#38bdf8",
+      "description_ru": "Базовые превращения, часто встречающиеся на первых шагах исследования.",
+      "description_en": "Foundational transformations frequently encountered during early experiments."
+    },
+    {
+      "id": "rare",
+      "name": "Редкая",
+      "name_ru": "Редкая",
+      "name_en": "Rare",
+      "spawn_probability": 0.11,
+      "min_rules": 16,
+      "max_rules": 24,
+      "requires_catalyst": false,
+      "allowed_input_tiers": [1, 2],
+      "allowed_output_tiers": [2, 1],
+      "color": "#f59e0b",
+      "description_ru": "Необычные реакции, требующие предварительного получения производных свойств.",
+      "description_en": "Uncommon reactions requiring intermediate derived properties."
+    },
+    {
+      "id": "hidden",
+      "name": "Скрытая",
+      "name_ru": "Скрытая",
+      "name_en": "Hidden",
+      "spawn_probability": 0.05,
+      "min_rules": 6,
+      "max_rules": 10,
+      "requires_catalyst": true,
+      "allowed_input_tiers": [1, 2],
+      "allowed_output_tiers": [3, 2],
+      "color": "#c084fc",
+      "description_ru": "Тайные реакции, срабатывающие только при наличии сопутствующего свойства-катализатора в смеси.",
+      "description_en": "Secret reactions triggered only when a required co-property catalyst is present in the mixture."
+    }
+  ]
+}
