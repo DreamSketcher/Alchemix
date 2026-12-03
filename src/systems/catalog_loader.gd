@@ -32,6 +32,7 @@ static func load_all_catalogs(base_dir: String = "res://data") -> Dictionary:
 	var properties_list: Array = props_doc.get("properties", []) if props_doc != null else []
 	var prop_categories: Dictionary = props_doc.get("categories", {}) if props_doc != null else {}
 	var ingredients_list: Array = ings_doc.get("ingredients", []) if ings_doc != null else []
+	var ing_categories: Dictionary = ings_doc.get("categories", {}) if ings_doc != null else {}
 	var reaction_cats_list: Array = cats_doc.get("categories", []) if cats_doc != null else []
 
 	var properties_by_id: Dictionary = {}
@@ -60,6 +61,7 @@ static func load_all_catalogs(base_dir: String = "res://data") -> Dictionary:
 		"property_categories": prop_categories,
 		"ingredients_list": ingredients_list,
 		"ingredients_by_id": ingredients_by_id,
+		"ingredient_categories": ing_categories,
 		"base_ingredient_ids": base_ingredient_ids,
 		"all_ingredient_ids": all_ingredient_ids,
 		"reaction_categories_list": reaction_cats_list,

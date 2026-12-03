@@ -7,6 +7,7 @@ var _tables: Dictionary = {}
 var _properties_by_id: Dictionary = {}
 var _ingredients_by_id: Dictionary = {}
 var _property_categories: Dictionary = {}
+var _ingredient_categories: Dictionary = {}
 var _reaction_categories: Dictionary = {}
 
 
@@ -19,6 +20,7 @@ func configure(catalogs: Dictionary, initial_locale: String = "ru") -> void:
 	_properties_by_id = catalogs.get("properties_by_id", {})
 	_ingredients_by_id = catalogs.get("ingredients_by_id", {})
 	_property_categories = catalogs.get("property_categories", {})
+	_ingredient_categories = catalogs.get("ingredient_categories", {})
 	_reaction_categories = catalogs.get("reaction_categories_by_id", {})
 	set_locale(initial_locale)
 
@@ -79,8 +81,39 @@ func property_category_name(cat_id: String) -> String:
 	return str(entry.get("name_" + _locale, entry.get("name", cat_id)))
 
 
+func ingredient_category_name(cat_id: String) -> String:
+	if not _ingredient_categories.has(cat_id):
+		return cat_id
+	var entry: Dictionary = _ingredient_categories[cat_id]
+	return str(entry.get("name_" + _locale, entry.get("name", cat_id)))
+
+
 func reaction_category_name(cat_id: String) -> String:
 	if not _reaction_categories.has(cat_id):
 		return t("cat_" + cat_id)
 	var entry: Dictionary = _reaction_categories[cat_id]
 	return str(entry.get("name_" + _locale, entry.get("name", cat_id)))
+
+
+func format_diagnostic(diag: Dictionary) -> String:
+	var code: String = str(diag.get("code", ""))
+	if code == "target_property_met":
+		return t("diag_met", {"prop": property_name(str(diag.get("property", "")))})
+	if code == "property_lost":
+		return t("diag_lost", {"prop": property_name(str(diag.get("property", "")))})
+	if code == "target_property_missing":
+		return t("diag_missing", {"prop": property_name(str(diag.get("property", "")))})
+	if code == "forbidden_property_present":
+		return t("diag_forbidden", {"prop": property_name(str(diag.get("property", "")))})
+	if code == "unwanted_instability":
+		return t("diag_instability")
+	if code == "max_operations_exceeded":
+		return t(
+			"diag_ops_exceeded",
+			{"used": diag.get("used", 0), "max": diag.get("max", 6)}
+		)
+	if code == "required_category_missing":
+		return t("diag_cat_missing", {"cat": ingredient_category_name(str(diag.get("category", "")))})
+	if code == "puzzle_solved":
+		return t("diag_solved")
+	return str(diag.get("detail", code))

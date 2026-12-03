@@ -1,16 +1,18 @@
 class_name SaveManager
 extends RefCounted
-## Atomic JSON local persistence with checksum validation and automatic backup recovery.
+## Atomic JSON local persistence with checksum validation, campaign puzzle progress,
+## v1->v2 compatibility, and automatic backup recovery.
 
-const CURRENT_SAVE_VERSION: int = 1
+const CURRENT_SAVE_VERSION: int = 2
 
 
 static func compute_payload_checksum(world_block: Dictionary, progress_block: Dictionary) -> String:
-	var sig: String = "%s|%s|%d|%d" % [
+	var sig: String = "%s|%s|%d|%d|%d" % [
 		str(world_block.get("seed", "")),
 		str(world_block.get("world_hash", "")),
 		int(progress_block.get("experiments_count", 0)),
 		int(progress_block.get("discoveries_count", 0)),
+		int(progress_block.get("solved_puzzles_count", 0)),
 	]
 	return DeterministicRng.hash_hex_128(sig)
 
@@ -22,20 +24,25 @@ static func build_save_payload(
 	inventory_mgr: InventoryManager,
 	research_mgr: ResearchManager,
 	difficulty_mgr: DifficultyManager,
-	settings: Dictionary
+	settings: Dictionary,
+	puzzle_mgr: PuzzleManager = null
 ) -> Dictionary:
 	var world_block: Dictionary = {
 		"seed": str(world_def.get("seed", "")),
 		"normalized_seed": str(world_def.get("normalized_seed", "")),
-		"generator_version": str(world_def.get("generator_version", "1.0.0")),
-		"ruleset_version": str(world_def.get("ruleset_version", "1.0.0")),
+		"generator_version": str(world_def.get("generator_version", "2.0.0")),
+		"ruleset_version": str(world_def.get("ruleset_version", "2.0.0")),
 		"world_hash": str(world_def.get("world_hash", "")),
 		"rules": world_def.get("rules", []).duplicate(true),
 	}
+	var solved_cnt: int = puzzle_mgr.get_solved_count() if puzzle_mgr != null else 0
+	var total_puzzles: int = puzzle_mgr.get_total_count() if puzzle_mgr != null else 0
 	var progress_block: Dictionary = {
 		"experiments_count": experiment_mgr.get_experiments_count(),
 		"discoveries_count": discovery_mgr.get_total_discoveries_count(),
 		"confirmed_count": discovery_mgr.get_confirmed_or_mastered_count(),
+		"solved_puzzles_count": solved_cnt,
+		"total_puzzles_count": total_puzzles,
 	}
 	var payload: Dictionary = {
 		"save_version": CURRENT_SAVE_VERSION,
@@ -47,6 +54,7 @@ static func build_save_payload(
 		"experiments": experiment_mgr.get_experiments(),
 		"research": research_mgr.to_dict(),
 		"difficulty": difficulty_mgr.to_dict(),
+		"puzzles": puzzle_mgr.to_dict() if puzzle_mgr != null else {},
 		"settings": settings.duplicate(true),
 	}
 	return payload
@@ -55,7 +63,8 @@ static func build_save_payload(
 static func validate_save_payload(payload: Variant) -> Dictionary:
 	if typeof(payload) != TYPE_DICTIONARY:
 		return {"valid": false, "error": "payload_not_dictionary"}
-	if int(payload.get("save_version", 0)) != CURRENT_SAVE_VERSION:
+	var sver: int = int(payload.get("save_version", 0))
+	if sver != 1 and sver != CURRENT_SAVE_VERSION:
 		return {"valid": false, "error": "unsupported_save_version"}
 
 	for req in ["world", "progress", "inventory", "discoveries", "experiments", "settings"]:
@@ -69,7 +78,7 @@ static func validate_save_payload(payload: Variant) -> Dictionary:
 		return {"valid": false, "error": "incomplete_world_metadata"}
 
 	var expected_sum: String = str(payload.get("checksum", ""))
-	if not expected_sum.is_empty():
+	if not expected_sum.is_empty() and sver == CURRENT_SAVE_VERSION:
 		var actual_sum: String = compute_payload_checksum(world_block, payload.get("progress", {}))
 		if expected_sum != actual_sum:
 			return {"valid": false, "error": "checksum_mismatch"}
@@ -89,7 +98,6 @@ static func save_atomic(
 
 	var json_text: String = JSON.stringify(payload, "  ")
 
-	# 1. Write to temporary file.
 	var tmp_file: FileAccess = FileAccess.open(tmp_path, FileAccess.WRITE)
 	if tmp_file == null:
 		return {"ok": false, "error": "tmp_open_failed"}
@@ -97,12 +105,10 @@ static func save_atomic(
 	tmp_file.flush()
 	tmp_file.close()
 
-	# 2. Re-read and verify temporary file integrity before touching primary save.
 	var verify_read: Dictionary = _read_and_validate_file(tmp_path)
 	if not bool(verify_read.get("ok", false)):
 		return {"ok": false, "error": "tmp_verification_failed:" + str(verify_read.get("error", ""))}
 
-	# 3. Rotate valid primary save into backup file.
 	if FileAccess.file_exists(primary_path):
 		var existing_check: Dictionary = _read_and_validate_file(primary_path)
 		if bool(existing_check.get("ok", false)):
@@ -112,12 +118,10 @@ static func save_atomic(
 				bak_file.flush()
 				bak_file.close()
 
-	# 4. Replace primary save with verified temporary file.
 	var abs_tmp: String = ProjectSettings.globalize_path(tmp_path)
 	var abs_primary: String = ProjectSettings.globalize_path(primary_path)
 	var rename_err: Error = DirAccess.rename_absolute(abs_tmp, abs_primary)
 	if rename_err != OK:
-		# Fallback direct overwrite if cross-device rename is unsupported.
 		var out_file: FileAccess = FileAccess.open(primary_path, FileAccess.WRITE)
 		if out_file == null:
 			return {"ok": false, "error": "primary_replace_failed"}
