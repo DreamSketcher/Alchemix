@@ -1,9 +1,17 @@
 class_name WorldValidator
 extends RefCounted
-## Validates structural integrity, rule non-conflict, category correctness,
-## and reachability constraints of a generated or loaded WorldDefinition.
+## Validates v0.2 WorldDefinition rules (composite triggers, effects, non-conflict,
+## 4 reaction categories, and property reachability across 50 properties).
 
-const VALID_CATEGORIES: Array[String] = ["common", "rare", "hidden"]
+const VALID_CATEGORIES: Array[String] = [
+	"standard",
+	"catalyst",
+	"order",
+	"multistage",
+	"common",
+	"rare",
+	"hidden",
+]
 
 
 static func validate_world(
@@ -27,56 +35,71 @@ static func validate_world(
 		errors.append("empty_or_invalid_rules")
 		return {"valid": false, "errors": errors, "metrics": {}}
 
-	var seen_pairs: Dictionary = {}
-	var category_counts: Dictionary = {"common": 0, "rare": 0, "hidden": 0}
+	var seen_signatures: Dictionary = {}
+	var category_counts: Dictionary = {
+		"standard": 0,
+		"catalyst": 0,
+		"order": 0,
+		"multistage": 0,
+	}
 
 	for idx in range(rules.size()):
-		var rule: Variant = rules[idx]
-		if typeof(rule) != TYPE_DICTIONARY:
+		if typeof(rules[idx]) != TYPE_DICTIONARY:
 			errors.append("rule_not_dict:%d" % idx)
 			continue
+		var norm: Dictionary = ReactionRuleEngine.normalize_rule(rules[idx], idx)
+		var trig: Dictionary = norm["trigger"]
+		var reagent: String = str(trig.get("reagent", ""))
+		var req_props: Array = trig.get("required_properties", [])
+		var forb_props: Array = trig.get("forbidden_properties", [])
+		var category: String = str(norm.get("category", ""))
 
-		var in_prop: String = str(rule.get("input_property", "")).strip_edges()
-		var reagent: String = str(rule.get("reagent", "")).strip_edges()
-		var out_prop: String = str(rule.get("output_property", "")).strip_edges()
-		var category: String = str(rule.get("category", "")).strip_edges()
-		var req_prop: String = str(rule.get("required_property", "")).strip_edges()
-
-		if not properties_by_id.has(in_prop):
-			errors.append("unknown_input_property:%s" % in_prop)
 		if not ingredients_by_id.has(reagent):
-			errors.append("unknown_reagent:%s" % reagent)
-		if not properties_by_id.has(out_prop):
-			errors.append("unknown_output_property:%s" % out_prop)
-		if in_prop == out_prop:
-			errors.append("degenerate_self_rule:%s" % in_prop)
+			errors.append("unknown_reagent:" + reagent)
+		if req_props.is_empty():
+			errors.append("empty_required_properties:" + str(norm["id"]))
+		for rp in req_props:
+			if not properties_by_id.has(str(rp)):
+				errors.append("unknown_required_property:" + str(rp))
+		for fp in forb_props:
+			if not properties_by_id.has(str(fp)):
+				errors.append("unknown_forbidden_property:" + str(fp))
+			if req_props.has(str(fp)):
+				errors.append("contradictory_trigger_prop:" + str(fp))
+
 		if not VALID_CATEGORIES.has(category):
-			errors.append("invalid_category:%s" % category)
-		else:
+			errors.append("invalid_category:" + category)
+		elif category_counts.has(category):
 			category_counts[category] = int(category_counts[category]) + 1
 
-		if not req_prop.is_empty():
-			if not properties_by_id.has(req_prop):
-				errors.append("unknown_required_property:%s" % req_prop)
-			if req_prop == in_prop:
-				errors.append("duplicate_required_property:%s" % req_prop)
+		for eff in norm.get("effects", []):
+			var etype: String = str(eff.get("type", ""))
+			if etype == "transform_property":
+				var from_p: String = str(eff.get("from", ""))
+				var to_p: String = str(eff.get("to", ""))
+				if not properties_by_id.has(from_p) or not properties_by_id.has(to_p):
+					errors.append("unknown_transform_prop:%s->%s" % [from_p, to_p])
+				if from_p == to_p:
+					errors.append("degenerate_self_transform:" + from_p)
+			elif etype == "add_property" or etype == "remove_property":
+				var target_p: String = str(eff.get("property", ""))
+				if not properties_by_id.has(target_p):
+					errors.append("unknown_effect_prop:" + target_p)
+			else:
+				errors.append("unknown_effect_type:" + etype)
 
-		var pair_key: String = in_prop + "::" + reagent
-		if seen_pairs.has(pair_key):
-			errors.append("conflicting_rule_pair:" + pair_key)
+		var sig_key: String = "%s::%s" % [
+			reagent,
+			"|".join(PackedStringArray(req_props)),
+		]
+		if seen_signatures.has(sig_key):
+			errors.append("conflicting_trigger_signature:" + sig_key)
 		else:
-			seen_pairs[pair_key] = true
-
-	if int(category_counts["common"]) == 0:
-		errors.append("missing_common_rules")
-	if int(category_counts["rare"]) == 0:
-		errors.append("missing_rare_rules")
-	if int(category_counts["hidden"]) == 0:
-		errors.append("missing_hidden_rules")
+			seen_signatures[sig_key] = true
 
 	var solver: CombinationSolver = CombinationSolver.new(4)
-	var max_depth: int = int(balance_gen.get("validation_max_depth", 3))
-	var max_states: int = int(balance_gen.get("validation_max_states", 3500))
+	var max_depth: int = int(balance_gen.get("validation_max_depth", 4))
+	var max_states: int = int(balance_gen.get("validation_max_states", 4500))
 	var max_props: int = int(balance_gen.get("max_mixture_properties", 8))
 
 	var metrics: Dictionary = solver.evaluate_world_complexity(
@@ -94,24 +117,11 @@ static func validate_world(
 	)
 	metrics["category_counts"] = category_counts
 
-	var min_reach: int = int(balance_gen.get("min_reachable_properties", 24))
-	var min_rare: int = int(balance_gen.get("min_reachable_rare_properties", 5))
-	var min_mythic: int = int(balance_gen.get("min_reachable_mythic_properties", 3))
-
+	var min_reach: int = int(balance_gen.get("min_reachable_properties", 42))
 	if int(metrics["reachable_properties_count"]) < min_reach:
 		errors.append(
 			"insufficient_reachable_properties:%d<%d"
 			% [int(metrics["reachable_properties_count"]), min_reach]
-		)
-	if int(metrics["rare_reachable_count"]) < min_rare:
-		errors.append(
-			"insufficient_rare_properties:%d<%d"
-			% [int(metrics["rare_reachable_count"]), min_rare]
-		)
-	if int(metrics["mythic_reachable_count"]) < min_mythic:
-		errors.append(
-			"insufficient_mythic_properties:%d<%d"
-			% [int(metrics["mythic_reachable_count"]), min_mythic]
 		)
 
 	return {

@@ -1,244 +1,363 @@
 {
+  "categories": {
+    "base": {
+      "id": "base",
+      "name": "Основы",
+      "name_ru": "Основы",
+      "name_en": "Bases",
+      "function_ru": "Формируют начальную среду смеси",
+      "function_en": "Form the starting medium of a mixture",
+      "color": "#38bdf8"
+    },
+    "reagent": {
+      "id": "reagent",
+      "name": "Реактивы",
+      "name_ru": "Реактивы",
+      "name_en": "Reagents",
+      "function_ru": "Напрямую преобразуют свойства смеси",
+      "function_en": "Directly transform mixture properties",
+      "color": "#eab308"
+    },
+    "catalyst": {
+      "id": "catalyst",
+      "name": "Катализаторы",
+      "name_ru": "Катализаторы",
+      "name_en": "Catalysts",
+      "function_ru": "Усиливают, стабилизируют или перенаправляют реакции",
+      "function_en": "Amplify, stabilize, or redirect reactions",
+      "color": "#22c55e"
+    },
+    "modifier": {
+      "id": "modifier",
+      "name": "Модификаторы",
+      "name_ru": "Модификаторы",
+      "name_en": "Modifiers",
+      "function_ru": "Меняют агрегатное и энергетическое состояние (чувствительны к порядку)",
+      "function_en": "Shift thermal or phase state (often order-sensitive)",
+      "color": "#f97316"
+    },
+    "rare_component": {
+      "id": "rare_component",
+      "name": "Редкие компоненты",
+      "name_ru": "Редкие компоненты",
+      "name_en": "Rare Components",
+      "function_ru": "Открывают особые магические и многоступенчатые синтезы",
+      "function_en": "Unlock special arcane and multistage syntheses",
+      "color": "#c084fc"
+    }
+  },
   "ingredients": [
     {
       "id": "water",
       "name": "Вода",
       "name_ru": "Вода",
       "name_en": "Water",
+      "category": "base",
       "is_base": true,
-      "properties": [
-        "liquid",
-        "cold"
-      ],
+      "properties": ["liquid", "cold"],
       "color": "#38bdf8",
       "icon": "💧",
-      "description_ru": "Чистая ключевая вода — классическая основа растворения.",
-      "description_en": "Pure spring water — classic solvent base."
+      "description_ru": "Чистая родниковая вода — универсальная холодная жидкая основа.",
+      "description_en": "Pure spring water — universal cold liquid base."
     },
     {
-      "id": "fire",
-      "name": "Огонь",
-      "name_ru": "Огонь",
-      "name_en": "Fire",
+      "id": "oil",
+      "name": "Масло",
+      "name_ru": "Масло",
+      "name_en": "Oil",
+      "category": "base",
       "is_base": true,
-      "properties": [
-        "heat",
-        "luminescent"
-      ],
-      "color": "#f97316",
-      "icon": "🔥",
-      "description_ru": "Живое пламя алхимической горелки, несущее жар и свет.",
-      "description_en": "Living alchemical flame carrying heat and light."
-    },
-    {
-      "id": "quartz",
-      "name": "Кварц",
-      "name_ru": "Кварц",
-      "name_en": "Quartz",
-      "is_base": true,
-      "properties": [
-        "solid",
-        "mineral"
-      ],
-      "color": "#cbd5e1",
-      "icon": "💎",
-      "description_ru": "Прозрачный горный камень строгой природной формы.",
-      "description_en": "Clear mountain stone of sturdy mineral form."
-    },
-    {
-      "id": "ash",
-      "name": "Пепел",
-      "name_ru": "Пепел",
-      "name_en": "Ash",
-      "is_base": true,
-      "properties": [
-        "dust",
-        "alkaline"
-      ],
-      "color": "#9ca3af",
-      "icon": "⚱",
-      "description_ru": "Тонкая древесная зола со щелочными свойствами.",
-      "description_en": "Fine hearth ash rich in alkaline residue."
-    },
-    {
-      "id": "moss",
-      "name": "Мох",
-      "name_ru": "Мох",
-      "name_en": "Moss",
-      "is_base": true,
-      "properties": [
-        "organic",
-        "liquid"
-      ],
-      "color": "#4ade80",
-      "icon": "🌿",
-      "description_ru": "Влажный пещерный мох, насыщенный природными соками.",
-      "description_en": "Damp cavern moss saturated with botanical sap."
-    },
-    {
-      "id": "sulfur",
-      "name": "Сера",
-      "name_ru": "Сера",
-      "name_en": "Sulfur",
-      "is_base": true,
-      "properties": [
-        "dust",
-        "heat"
-      ],
+      "properties": ["liquid", "viscosity"],
       "color": "#eab308",
-      "icon": "🟡",
-      "description_ru": "Горючий жёлтый порошок вулканического происхождения.",
-      "description_en": "Combustible yellow powder from volcanic vents."
+      "icon": "🫗",
+      "description_ru": "Густое минеральное масло, удерживающее тепло и тонкие эссенции.",
+      "description_en": "Dense refined oil that retains warmth and delicate essences."
     },
     {
-      "id": "copper",
-      "name": "Медь",
-      "name_ru": "Медь",
-      "name_en": "Copper",
+      "id": "alcohol",
+      "name": "Спирт",
+      "name_ru": "Спирт",
+      "name_en": "Alcohol",
+      "category": "base",
       "is_base": true,
-      "properties": [
-        "solid",
-        "conductive"
-      ],
-      "color": "#fb923c",
-      "icon": "⚙",
-      "description_ru": "Ковкий металл, превосходно проводящий энергию.",
-      "description_en": "Malleable metal that conducts energy effortlessly."
-    },
-    {
-      "id": "mist",
-      "name": "Туман",
-      "name_ru": "Туман",
-      "name_en": "Mist",
-      "is_base": true,
-      "properties": [
-        "vapor",
-        "cold"
-      ],
+      "properties": ["liquid", "volatility"],
       "color": "#93c5fd",
-      "icon": "🌫",
-      "description_ru": "Холодная утренняя дымка, собранная в герметичную колбу.",
-      "description_en": "Chilled dawn vapor captured in a sealed flask."
+      "icon": "🍶",
+      "description_ru": "Летучий дистиллят высокой реакционной способности.",
+      "description_en": "Volatile distillate primed for rapid energetic reactions."
     },
     {
-      "id": "vitriol",
-      "name": "Купорос",
-      "name_ru": "Купорос",
-      "name_en": "Vitriol",
+      "id": "acid",
+      "name": "Кислота",
+      "name_ru": "Кислота",
+      "name_en": "Acid",
+      "category": "base",
       "is_base": true,
-      "properties": [
-        "liquid",
-        "acidic"
-      ],
+      "properties": ["liquid", "acidic"],
       "color": "#84cc16",
       "icon": "🧪",
-      "description_ru": "Едкий кислотный раствор изумрудного оттенка.",
-      "description_en": "Sharp emerald acidic solution."
+      "description_ru": "Едкая кислотная основа, легко расщепляющая руды и соли.",
+      "description_en": "Corrosive liquid base capable of dissolving ores and salts."
     },
     {
-      "id": "amber",
-      "name": "Янтарь",
-      "name_ru": "Янтарь",
-      "name_en": "Amber",
+      "id": "quartz_base",
+      "name": "Кварцевый песок",
+      "name_ru": "Кварцевый песок",
+      "name_en": "Quartz Sand",
+      "category": "base",
       "is_base": true,
-      "properties": [
-        "solid",
-        "organic"
-      ],
-      "color": "#f59e0b",
-      "icon": "🟠",
-      "description_ru": "Застывшая древняя смола, хранящая память живого леса.",
-      "description_en": "Fossilized golden resin preserving ancient forest essence."
-    },
-    {
-      "id": "crystal",
-      "name": "Кристалл",
-      "name_ru": "Кристалл",
-      "name_en": "Crystal",
-      "is_base": false,
-      "properties": [
-        "mineral",
-        "luminescent"
-      ],
-      "color": "#818cf8",
-      "icon": "🔷",
-      "description_ru": "Светящийся призматический реагент для тонкой фокусировки.",
-      "description_en": "Luminous prismatic reagent used for fine focusing."
-    },
-    {
-      "id": "mercury",
-      "name": "Ртуть",
-      "name_ru": "Ртуть",
-      "name_en": "Mercury",
-      "is_base": false,
-      "properties": [
-        "liquid",
-        "conductive"
-      ],
+      "properties": ["solid", "purity"],
       "color": "#e2e8f0",
-      "icon": "☿",
-      "description_ru": "Жидкое серебро алхимиков, связывающее металлы и токи.",
-      "description_en": "Quicksilver binding metals and energetic currents."
+      "icon": "⏳",
+      "description_ru": "Очищенная твёрдая минеральная основа без жидкой фазы.",
+      "description_en": "Purified solid mineral substrate without liquid moisture."
+    },
+    {
+      "id": "sap",
+      "name": "Древесный сок",
+      "name_ru": "Древесный сок",
+      "name_en": "Botanical Sap",
+      "category": "base",
+      "is_base": true,
+      "properties": ["liquid", "solubility"],
+      "color": "#4ade80",
+      "icon": "🌿",
+      "description_ru": "Живой растительный растворитель мягкого действия.",
+      "description_en": "Gentle living solvent drawn from ancient trees."
     },
     {
       "id": "salt",
       "name": "Соль",
       "name_ru": "Соль",
       "name_en": "Salt",
+      "category": "reagent",
       "is_base": false,
-      "properties": [
-        "mineral",
-        "alkaline"
-      ],
+      "properties": ["solid", "neutrality"],
       "color": "#f8fafc",
       "icon": "🧂",
-      "description_ru": "Кристаллический фиксатор, закрепляющий изменчивые свойства.",
-      "description_en": "Crystalline fixative that stabilizes shifting traits."
+      "description_ru": "Классический алхимический реактив очищения и выравнивания среды.",
+      "description_en": "Classic alchemical reagent for neutralizing harsh media."
     },
     {
-      "id": "spore",
-      "name": "Спора",
-      "name_ru": "Спора",
-      "name_en": "Spore",
+      "id": "sulfur",
+      "name": "Сера",
+      "name_ru": "Сера",
+      "name_en": "Sulfur",
+      "category": "reagent",
       "is_base": false,
-      "properties": [
-        "organic",
-        "vapor"
-      ],
+      "properties": ["heat", "volatility"],
+      "color": "#facc15",
+      "icon": "🟡",
+      "description_ru": "Горючий вулканический реактив, пробуждающий внутренний жар.",
+      "description_en": "Combustible volcanic reagent awakening latent heat."
+    },
+    {
+      "id": "mercury",
+      "name": "Ртуть",
+      "name_ru": "Ртуть",
+      "name_en": "Mercury",
+      "category": "reagent",
+      "is_base": false,
+      "properties": ["density", "conductivity"],
+      "color": "#cbd5e1",
+      "icon": "☿",
+      "description_ru": "Тяжёлое жидкое серебро, проводящее токи и связывающее металлы.",
+      "description_en": "Heavy quicksilver conducting currents across dense mixtures."
+    },
+    {
+      "id": "ash",
+      "name": "Пепел",
+      "name_ru": "Пепел",
+      "name_en": "Ash",
+      "category": "reagent",
+      "is_base": false,
+      "properties": ["alkaline", "porosity"],
+      "color": "#9ca3af",
+      "icon": "⚱",
+      "description_ru": "Щелочная печная зола, способная гасить кислотность.",
+      "description_en": "Alkaline hearth ash suited for taming acidity."
+    },
+    {
+      "id": "copper",
+      "name": "Медный порошок",
+      "name_ru": "Медный порошок",
+      "name_en": "Copper Powder",
+      "category": "reagent",
+      "is_base": false,
+      "properties": ["conductivity", "solid"],
+      "color": "#fb923c",
+      "icon": "⚙",
+      "description_ru": "Тонкая металлическая пыль для энергетических и магнитных реакций.",
+      "description_en": "Fine metallic filings for electrical and magnetic synthesis."
+    },
+    {
+      "id": "crystal",
+      "name": "Кристалл",
+      "name_ru": "Кристалл",
+      "name_en": "Crystal",
+      "category": "catalyst",
+      "is_base": false,
+      "properties": ["crystallization"],
+      "color": "#818cf8",
+      "icon": "💎",
+      "description_ru": "Прозрачный призматический катализатор, удерживающий свет и структуру.",
+      "description_en": "Prismatic catalyst that locks luminous and structural traits."
+    },
+    {
+      "id": "essence",
+      "name": "Эссенция",
+      "name_ru": "Эссенция",
+      "name_en": "Essence",
+      "category": "catalyst",
+      "is_base": false,
+      "properties": ["catalytic"],
+      "color": "#2dd4bf",
+      "icon": "✨",
+      "description_ru": "Чистый каталитический концентрат, усиливающий тонкие превращения.",
+      "description_en": "Concentrated catalytic spirit amplifying subtle transitions."
+    },
+    {
+      "id": "mushroom",
+      "name": "Пещерный гриб",
+      "name_ru": "Пещерный гриб",
+      "name_en": "Cave Mushroom",
+      "category": "catalyst",
+      "is_base": false,
+      "properties": ["fermentation", "luminescence"],
       "color": "#34d399",
       "icon": "🍄",
-      "description_ru": "Летучее биологическое семя глубинных грибниц.",
-      "description_en": "Airborne botanical seed from subterranean mycelium."
+      "description_ru": "Биокатализатор мягкого холодного свечения и органического синтеза.",
+      "description_en": "Biocatalyst imparting cold luminescence and enzymatic change."
     },
     {
-      "id": "frost_shard",
-      "name": "Ледяной осколок",
-      "name_ru": "Ледяной осколок",
-      "name_en": "Frost Shard",
+      "id": "amber",
+      "name": "Янтарь",
+      "name_ru": "Янтарь",
+      "name_en": "Amber",
+      "category": "catalyst",
       "is_base": false,
-      "properties": [
-        "solid",
-        "cold"
-      ],
+      "properties": ["purity"],
+      "color": "#f59e0b",
+      "icon": "🟠",
+      "description_ru": "Смолистый катализатор консервации, запечатывающий летучие свойства.",
+      "description_en": "Fossilized resin catalyst preserving transient states."
+    },
+    {
+      "id": "stabilizer",
+      "name": "Стабилизатор",
+      "name_ru": "Стабилизатор",
+      "name_en": "Stabilizer",
+      "category": "catalyst",
+      "is_base": false,
+      "properties": ["neutrality"],
+      "color": "#22c55e",
+      "icon": "🛡",
+      "description_ru": "Минеральный фиксатор, гасящий нестабильность готовых эликсиров.",
+      "description_en": "Mineral fixative engineered to quell instability in complex mixtures."
+    },
+    {
+      "id": "ice",
+      "name": "Лёд",
+      "name_ru": "Лёд",
+      "name_en": "Ice",
+      "category": "modifier",
+      "is_base": false,
+      "properties": ["cold", "frost"],
       "color": "#60a5fa",
       "icon": "🧊",
-      "description_ru": "Нетающий кристалл вечной мерзлоты для резкого охлаждения.",
-      "description_en": "Unmelting permafrost splinter for rapid quenching."
+      "description_ru": "Модификатор резкого охлаждения и закалки горячих смесей.",
+      "description_en": "Rapid quenching modifier for cooling and tempering."
     },
     {
-      "id": "cinder",
-      "name": "Окалина",
-      "name_ru": "Окалина",
-      "name_en": "Cinder",
+      "id": "fire",
+      "name": "Огонь",
+      "name_ru": "Огонь",
+      "name_en": "Fire",
+      "category": "modifier",
       "is_base": false,
-      "properties": [
-        "acidic",
-        "conductive"
-      ],
-      "color": "#fb7185",
-      "icon": "✴",
-      "description_ru": "Едкий металлический шлак кузнечного горна.",
-      "description_en": "Reactive metallic slag forged in intense heat."
+      "properties": ["heat", "light"],
+      "color": "#f97316",
+      "icon": "🔥",
+      "description_ru": "Пламенный модификатор — даёт жар и свет, но результат зависит от порядка.",
+      "description_en": "Fiery modifier granting heat and light with strong order sensitivity."
+    },
+    {
+      "id": "wind",
+      "name": "Ветер",
+      "name_ru": "Ветер",
+      "name_en": "Wind",
+      "category": "modifier",
+      "is_base": false,
+      "properties": ["vapor", "purity"],
+      "color": "#bae6fd",
+      "icon": "🌬",
+      "description_ru": "Воздушный вихрь, облегчающий жидкости и разгоняющий тяжёлые пары.",
+      "description_en": "Captured gust aerating fluids and dispersing heavy fumes."
+    },
+    {
+      "id": "venom",
+      "name": "Яд",
+      "name_ru": "Яд",
+      "name_en": "Venom",
+      "category": "modifier",
+      "is_base": false,
+      "properties": ["toxicity", "acidic"],
+      "color": "#a3e635",
+      "icon": "🐍",
+      "description_ru": "Острый токсичный модификатор, резко меняющий химическую природу.",
+      "description_en": "Potent toxic modifier sharply altering chemical behavior."
+    },
+    {
+      "id": "lightning",
+      "name": "Молния в лейденке",
+      "name_ru": "Молния в лейденке",
+      "name_en": "Bottled Lightning",
+      "category": "modifier",
+      "is_base": false,
+      "properties": ["energy", "electricity"],
+      "color": "#fde047",
+      "icon": "⚡",
+      "description_ru": "Высоковольтный энергетический импульс для возбуждения свечения и плазмы.",
+      "description_en": "High-voltage spark exciting luminescence, light, and plasma."
+    },
+    {
+      "id": "moon_dust",
+      "name": "Лунная пыль",
+      "name_ru": "Лунная пыль",
+      "name_en": "Moon Dust",
+      "category": "rare_component",
+      "is_base": false,
+      "properties": ["luminescence", "astral"],
+      "color": "#e879f9",
+      "icon": "🌙",
+      "description_ru": "Редкий серебристый порошок, раскрывающий холодный астральный свет.",
+      "description_en": "Rare silvery dust unlocking serene astral illumination."
+    },
+    {
+      "id": "ether",
+      "name": "Эфир",
+      "name_ru": "Эфир",
+      "name_en": "Ether",
+      "category": "rare_component",
+      "is_base": false,
+      "properties": ["ethereality"],
+      "color": "#c084fc",
+      "icon": "🔮",
+      "description_ru": "Невесомая эфирная субстанция для тонких магических синтезов.",
+      "description_en": "Weightless ethereal medium essential to arcane syntheses."
+    },
+    {
+      "id": "star_resin",
+      "name": "Звёздная смола",
+      "name_ru": "Звёздная смола",
+      "name_en": "Star Resin",
+      "category": "rare_component",
+      "is_base": false,
+      "properties": ["viscosity", "astral"],
+      "color": "#f472b6",
+      "icon": "🌟",
+      "description_ru": "Драгоценная небесная смола, соединяющая свет, время и первоматерию.",
+      "description_en": "Precious celestial resin bridging radiance, time, and prima materia."
     }
   ]
 }

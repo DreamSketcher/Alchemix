@@ -1,21 +1,34 @@
 {
   "generator": {
-    "common_rule_target": 36,
-    "rare_rule_target": 18,
-    "hidden_rule_target": 7,
-    "min_reachable_properties": 26,
-    "min_reachable_rare_properties": 5,
-    "min_reachable_mythic_properties": 3,
-    "validation_max_depth": 3,
-    "validation_max_states": 3500,
-    "max_repair_passes": 4
+    "standard_rule_target": 44,
+    "order_pair_target": 6,
+    "catalyst_rule_target": 18,
+    "multistage_rule_target": 14,
+    "min_reachable_properties": 42,
+    "validation_max_depth": 4,
+    "validation_max_states": 4500
   },
   "solver": {
-    "default_max_depth": 3,
-    "extended_max_depth": 4,
-    "max_states": 5000,
-    "time_budget_ms": 1500,
+    "default_max_depth": 4,
+    "extended_max_depth": 5,
+    "max_states": 5500,
+    "time_budget_ms": 2000,
     "cache_capacity": 16
+  },
+  "puzzles": {
+    "campaign_count": 20,
+    "initial_Campaign_max_difficulty": 5,
+    "max_difficulty_level": 8,
+    "open_clues_initially": 2,
+    "total_clues_per_puzzle": 4,
+    "min_alternative_or_justified_ratio": 0.70,
+    "types": [
+      "restoration",
+      "sequence",
+      "constraints",
+      "optimization",
+      "multistage"
+    ]
   },
   "discovery": {
     "confirm_min_isolated_evidence": 2,
@@ -23,12 +36,15 @@
     "allow_hypothesis_verification": true
   },
   "difficulty": {
+    "initial_campaign_level": 1,
+    "max_campaign_level": 8,
     "max_hint_level": 4,
+    "fast_solve_attempts_threshold": 2,
+    "struggle_attempts_threshold": 5,
     "stagnation_experiments_per_level": 3,
     "failed_hypotheses_per_level": 2,
-    "stagnation_seconds_threshold": 90,
     "min_experiments_before_first_auto_hint": 3,
     "hint_cooldown_experiments": 2,
-    "level_decay_on_discovery": 2
+    "level_decay_on_discovery": 1
   }
 }
