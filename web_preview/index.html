@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ALCHEMIX — Прототип</title>
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="device-shell">
+    <header class="app-header">
+      <div class="brand-row">
+        <img src="/icon.svg" alt="Alchemix" class="brand-icon" />
+        <div>
+          <div class="brand-title">ALCHEMIX</div>
+          <div class="brand-sub" id="header-subtitle">Лаборатория скрытых закономерностей</div>
+        </div>
+      </div>
+      <div class="header-meta">
+        <span class="seed-pill" id="header-seed-pill" title="Текущий Seed">Seed: —</span>
+        <button class="lang-chip" id="quick-lang-btn" type="button">RU</button>
+      </div>
+    </header>
+
+    <main class="screen-viewport" id="screen-container">
+      <!-- Dynamic 2D Screen Content -->
+    </main>
+
+    <nav class="bottom-nav" id="bottom-nav">
+      <!-- Mobile Bottom Navigation -->
+    </nav>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
