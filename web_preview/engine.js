@@ -4,89 +4,103 @@
  * Visitor Twist/Side-Effect resolution, and Shop Simulation matching GDScript `src/core/` & `src/systems/`.
  */
 
-const MASK64 = 0xffffffffffffffffn;
-const GOLDEN_GAMMA = 0x9e3779b97f4a7c15n;
-const MIX_MUL_A = 0xbf58476d1ce4e5b9n;
-const MIX_MUL_B = 0x94d049bb133111ebn;
-const FNV1_OFFSET = 0xcbf29ce484222325n;
-const FNV1_PRIME = 0x100000001b3n;
-const FNV2_OFFSET = 0x84222325cbf29ce4n;
-const FNV2_PRIME = 0x100000001b5n;
+const MASK_32 = 0xffffffff;
+const FNV_OFFSET_32 = 0x811c9dc5;
+const FNV_PRIME_32 = 0x01000193;
 
 export class DeterministicRng {
   static normalizeSeed(rawSeed, maxLen = 128) {
-    let text = rawSeed === null || rawSeed === undefined ? "" : String(rawSeed).trim();
-    if (text.length === 0) text = "48291";
-    if (text.length > maxLen) text = text.slice(0, maxLen);
-    return text.normalize("NFC");
-  }
-
-  static splitmix64Next(x) {
-    let z = (BigInt(x) + GOLDEN_GAMMA) & MASK64;
-    z = (((z ^ (z >> 30n)) * MIX_MUL_A) & MASK64);
-    z = (((z ^ (z >> 27n)) * MIX_MUL_B) & MASK64);
-    z = (z ^ (z >> 31n)) & MASK64;
-    return z;
-  }
-
-  static hashUtf8Pair64(text) {
-    const bytes = new TextEncoder().encode(text);
-    let h1 = FNV1_OFFSET;
-    let h2 = FNV2_OFFSET;
-    for (let i = 0; i < bytes.length; i++) {
-      const b = BigInt(bytes[i]);
-      h1 = ((h1 ^ b) * FNV1_PRIME) & MASK64;
-      const shiftVal = BigInt((i & 7) + 1);
-      h2 = ((h2 ^ ((b + shiftVal) & 0xffn)) * FNV2_PRIME) & MASK64;
+    if (rawSeed === null || rawSeed === undefined) return "DEFAULT_SEED";
+    const text = String(rawSeed);
+    const cleaned = [];
+    let prevSpace = true;
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if (code <= 32) {
+        if (!prevSpace) {
+          cleaned.push(" ");
+          prevSpace = true;
+        }
+      } else {
+        cleaned.push(text[i]);
+        prevSpace = false;
+      }
     }
-    h1 = DeterministicRng.splitmix64Next(h1);
-    h2 = DeterministicRng.splitmix64Next(h2 ^ h1);
-    if (h1 === 0n && h2 === 0n) h2 = 1n;
-    return [h1, h2];
+    let joined = cleaned.join("").trim();
+    if (!joined) return "DEFAULT_SEED";
+    if (maxLen > 0 && joined.length > maxLen) {
+      joined = joined.slice(0, maxLen).trim();
+    }
+    return joined || "DEFAULT_SEED";
+  }
+
+  static fnv1a32Text(text) {
+    const bytes = new TextEncoder().encode(text);
+    let h = FNV_OFFSET_32 >>> 0;
+    for (let i = 0; i < bytes.length; i++) {
+      h = (h ^ (bytes[i] & 0xff)) >>> 0;
+      h = Math.imul(h, FNV_PRIME_32) >>> 0;
+    }
+    return h >>> 0;
   }
 
   static hashHex128(text) {
-    const [h1, h2] = DeterministicRng.hashUtf8Pair64(text);
-    return h1.toString(16).padStart(16, "0") + h2.toString(16).padStart(16, "0");
+    let l0 = DeterministicRng.fnv1a32Text("ALX_H0|" + text);
+    let l1 = DeterministicRng.fnv1a32Text("ALX_H1|" + text);
+    let l2 = DeterministicRng.fnv1a32Text("ALX_H2|" + text);
+    let l3 = DeterministicRng.fnv1a32Text("ALX_H3|" + text);
+    let cnt = 1;
+    for (let round = 0; round < 12; round++) {
+      const t = (l0 + l1 + cnt) >>> 0;
+      cnt = (cnt + 1) >>> 0;
+      l0 = (l1 ^ (l1 >>> 9)) >>> 0;
+      l1 = (l2 + ((l2 << 3) >>> 0)) >>> 0;
+      l2 = (((l2 << 21) | (l2 >>> 11)) >>> 0);
+      l2 = (l2 + t) >>> 0;
+      l3 = (l3 ^ t) >>> 0;
+      l3 = (((l3 << 7) | (l3 >>> 25)) >>> 0);
+    }
+    return (
+      l0.toString(16).padStart(8, "0") +
+      l1.toString(16).padStart(8, "0") +
+      l2.toString(16).padStart(8, "0") +
+      l3.toString(16).padStart(8, "0")
+    );
   }
 
-  static rotl64(x, k) {
-    const kb = BigInt(k);
-    return ((x << kb) | (x >> (64n - kb))) & MASK64;
-  }
-
-  constructor(seedValue, generatorVersion = "3.0.0") {
+  constructor(seedValue = "DEFAULT_SEED", generatorVersion = "3.0.0") {
     const norm = DeterministicRng.normalizeSeed(seedValue);
-    const domain = `alchemix::${String(generatorVersion).trim()}::${norm}`;
-    const [s0, s1] = DeterministicRng.hashUtf8Pair64(domain);
-    this._s0 = s0;
-    this._s1 = s1;
+    let ver = String(generatorVersion || "").trim();
+    if (!ver) ver = "1.0.0";
+    const composite = `${norm}::gen=${ver}`;
+    this._a = DeterministicRng.fnv1a32Text("SFC_A|" + composite);
+    this._b = DeterministicRng.fnv1a32Text("SFC_B|" + composite);
+    this._c = DeterministicRng.fnv1a32Text("SFC_C|" + composite);
+    this._counter = 1;
+    for (let i = 0; i < 16; i++) this.nextU32();
   }
 
-  nextU64() {
-    const s0 = this._s0;
-    let s1 = this._s1;
-    const result = (DeterministicRng.rotl64((s0 * 5n) & MASK64, 7) * 9n) & MASK64;
-    s1 = (s1 ^ s0) & MASK64;
-    this._s0 = (DeterministicRng.rotl64(s0, 24) ^ s1 ^ ((s1 << 16n) & MASK64)) & MASK64;
-    this._s1 = DeterministicRng.rotl64(s1, 37);
-    return result;
+  nextU32() {
+    const t = (this._a + this._b + this._counter) >>> 0;
+    this._counter = (this._counter + 1) >>> 0;
+    this._a = (this._b ^ (this._b >>> 9)) >>> 0;
+    this._b = (this._c + ((this._c << 3) >>> 0)) >>> 0;
+    this._c = (((this._c << 21) | (this._c >>> 11)) >>> 0);
+    this._c = (this._c + t) >>> 0;
+    return t >>> 0;
   }
 
   nextInt(bound) {
     if (bound <= 1) return 0;
-    const b = BigInt(bound);
-    return Number(this.nextU64() % b);
+    return this.nextU32() % bound;
   }
 
   shuffleInPlace(arr) {
     for (let i = arr.length - 1; i > 0; i--) {
       const j = this.nextInt(i + 1);
-      if (i !== j) {
-        const tmp = arr[i];
-        arr[i] = arr[j];
-        arr[j] = tmp;
-      }
+      const tmp = arr[i];
+      arr[i] = arr[j];
+      arr[j] = tmp;
     }
   }
 

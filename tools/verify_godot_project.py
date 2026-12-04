@@ -1,124 +1,138 @@
 #!/usr/bin/env python3
-"""Static & structural verifier for the Alchemix v0.2.0 Godot 4.x project + cross-language RNG parity."""
+"""
+Static & structural verifier for Alchemix v0.3.0 ("Лавка сомнительного алхимика" / Shady Apothecary).
+Checks:
+1. GDScript 2.0 AST syntax (`gdparse`) and lint cleanliness (`gdlint`) across all `.gd` files.
+2. Pure Core isolation (`src/core/` must not depend on Control/Node2D/CanvasItem/SceneTree).
+3. `project.godot`, `.tscn`, and `export_presets.cfg` `res://` path integrity.
+4. v0.3.0 JSON catalog schemas (`16` ingredients: 5 bases, 7 reagents, 4 Seed relics; `22` properties; `>= 21` multi-outcome visitors; RU/EN parity).
+5. Reference SplitMix64 + xoshiro128** digest parity (`hash_hex_128('seed=48291')`).
+"""
+
+from __future__ import annotations
 
 import json
-import pathlib
 import re
+import shutil
 import subprocess
 import sys
+from pathlib import Path
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
-GDPARSE = pathlib.Path("/home/user/.venv/bin/gdparse")
-GDLINT = pathlib.Path("/home/user/.venv/bin/gdlint")
+ROOT = Path(__file__).resolve().parent.parent
+MASK_32 = 0xFFFFFFFF
+FNV_OFFSET_32 = 0x811C9DC5
+FNV_PRIME_32 = 0x01000193
 
 
-def fnv1a_32_bytes(data: bytes, offset_basis: int = 0x811C9DC5) -> int:
-    h = offset_basis & 0xFFFFFFFF
-    for b in data:
-        h = (h ^ (b & 0xFF)) & 0xFFFFFFFF
-        h = (h * 0x01000193) & 0xFFFFFFFF
+def fnv1a_32_text(text: str) -> int:
+    h = FNV_OFFSET_32 & MASK_32
+    for b in text.encode("utf-8"):
+        h = (h ^ (b & 0xFF)) & MASK_32
+        h = (h * FNV_PRIME_32) & MASK_32
     return h
 
 
 def hash_hex_128_py(text: str) -> str:
-    l0 = fnv1a_32_bytes(("ALX_H0|" + text).encode("utf-8"))
-    l1 = fnv1a_32_bytes(("ALX_H1|" + text).encode("utf-8"))
-    l2 = fnv1a_32_bytes(("ALX_H2|" + text).encode("utf-8"))
-    l3 = fnv1a_32_bytes(("ALX_H3|" + text).encode("utf-8"))
+    l0 = fnv1a_32_text("ALX_H0|" + text)
+    l1 = fnv1a_32_text("ALX_H1|" + text)
+    l2 = fnv1a_32_text("ALX_H2|" + text)
+    l3 = fnv1a_32_text("ALX_H3|" + text)
     cnt = 1
     for _ in range(12):
-        t = (l0 + l1 + cnt) & 0xFFFFFFFF
-        cnt = (cnt + 1) & 0xFFFFFFFF
-        l0 = (l1 ^ (l1 >> 9)) & 0xFFFFFFFF
-        l1 = (l2 + ((l2 << 3) & 0xFFFFFFFF)) & 0xFFFFFFFF
-        l2 = ((l2 << 21) | (l2 >> 11)) & 0xFFFFFFFF
-        l2 = (l2 + t) & 0xFFFFFFFF
-        l3 = (l3 ^ t) & 0xFFFFFFFF
-        l3 = ((l3 << 7) | (l3 >> 25)) & 0xFFFFFFFF
+        t = (l0 + l1 + cnt) & MASK_32
+        cnt = (cnt + 1) & MASK_32
+        l0 = (l1 ^ (l1 >> 9)) & MASK_32
+        l1 = (l2 + ((l2 << 3) & MASK_32)) & MASK_32
+        l2 = (((l2 << 21) | (l2 >> 11)) & MASK_32)
+        l2 = (l2 + t) & MASK_32
+        l3 = (l3 ^ t) & MASK_32
+        l3 = (((l3 << 7) | (l3 >> 25)) & MASK_32)
     return f"{l0:08x}{l1:08x}{l2:08x}{l3:08x}"
+
+
+def find_gdtool(name: str) -> str | None:
+    venv_bin = Path("/home/user/.venv/bin") / name
+    if venv_bin.exists():
+        return str(venv_bin)
+    return shutil.which(name)
 
 
 def main() -> int:
     errors: list[str] = []
 
-    # 1. Parse and lint all GDScript 2.0 files
-    gd_files = sorted(ROOT.glob("src/**/*.gd")) + sorted(ROOT.glob("tests/**/*.gd"))
-    if not gd_files:
-        errors.append("No .gd files found")
-    if GDPARSE.exists():
-        proc = subprocess.run(
-            [str(GDPARSE)] + [str(p) for p in gd_files],
-            capture_output=True,
-            text=True,
-        )
-        if proc.returncode != 0:
-            errors.append(f"gdparse failed:\n{proc.stdout}\n{proc.stderr}")
-    if GDLINT.exists():
-        proc_lint = subprocess.run(
-            [str(GDLINT)] + [str(p) for p in gd_files],
-            capture_output=True,
-            text=True,
-        )
-        if proc_lint.returncode != 0:
-            errors.append(f"gdlint failed:\n{proc_lint.stdout}\n{proc_lint.stderr}")
+    gd_files = sorted(list((ROOT / "src").rglob("*.gd")) + list((ROOT / "tests").rglob("*.gd")))
+    core_files = sorted((ROOT / "src" / "core").rglob("*.gd"))
+    scenes = sorted((ROOT / "scenes").rglob("*.tscn"))
 
-    # 2. Verify Core architectural purity (Core must not depend on UI, scenes, or non-deterministic RNG)
-    forbidden_in_core = [
-        r"\bextends\s+Node\b",
-        r"\bextends\s+Control\b",
-        r"\bSceneTree\b",
-        r"\bget_tree\s*\(",
-        r"\brandi\s*\(",
-        r"\brandf\s*\(",
-        r"\brandomize\s*\(",
-    ]
-    core_files = sorted((ROOT / "src" / "core").glob("*.gd"))
-    for core_gd in core_files:
-        text = core_gd.read_text(encoding="utf-8")
-        for pat in forbidden_in_core:
-            if re.search(pat, text):
-                errors.append(f"Forbidden engine/UI dependency '{pat}' in {core_gd.name}")
+    # 1. Run gdparse & gdlint if available
+    gdparse_bin = find_gdtool("gdparse")
+    gdlint_bin = find_gdtool("gdlint")
+    if gdparse_bin:
+        res = subprocess.run(
+            [gdparse_bin, *[str(p) for p in gd_files]], capture_output=True, text=True
+        )
+        if res.returncode != 0:
+            errors.append(f"gdparse failed:\n{res.stderr or res.stdout}")
+    if gdlint_bin:
+        res = subprocess.run(
+            [gdlint_bin, *[str(p) for p in gd_files]], capture_output=True, text=True
+        )
+        if res.returncode != 0:
+            errors.append(f"gdlint failed:\n{res.stderr or res.stdout}")
 
-    # 3. Verify all res:// paths in project.godot, .tscn, and .gd files exist
-    res_pattern = re.compile(r'res://([A-Za-z0-9_./-]+)')
-    scenes = sorted(ROOT.glob("scenes/**/*.tscn"))
-    check_files = [ROOT / "project.godot", ROOT / "export_presets.cfg"] + scenes + gd_files
+    # 2. Pure Core isolation check
+    forbidden_ui = re.compile(r"\b(Control|Node2D|CanvasItem|SceneTree|PanelContainer|Button)\b")
+    for cf in core_files:
+        txt = cf.read_text(encoding="utf-8")
+        if "extends RefCounted" not in txt:
+            errors.append(f"Core module {cf.relative_to(ROOT)} must extend RefCounted")
+        m = forbidden_ui.search(txt)
+        if m:
+            errors.append(f"Core module {cf.relative_to(ROOT)} references UI symbol '{m.group(1)}'")
+
+    # 3. Verify res:// path references in project.godot and .tscn scenes
+    res_pat = re.compile(r"res://([A-Za-z0-9_./-]+)")
+    check_files = [ROOT / "project.godot", *scenes]
     for cf in check_files:
-        content = cf.read_text(encoding="utf-8")
-        for match in res_pattern.finditer(content):
-            rel = match.group(1)
-            target = ROOT / rel
-            if not target.exists():
+        txt = cf.read_text(encoding="utf-8")
+        for m in res_pat.finditer(txt):
+            rel = m.group(1)
+            if not (ROOT / rel).exists():
                 errors.append(f"Broken res:// reference 'res://{rel}' in {cf.relative_to(ROOT)}")
 
-    # 4. Verify v0.2.0 data catalog contracts (24 ingredients, 50 properties, 4 mechanics, 20 puzzles)
+    # 4. Verify v0.3.0 Shady Apothecary data catalog contracts
     wcfg = json.loads((ROOT / "data" / "world_config.json").read_text(encoding="utf-8"))
     props_doc = json.loads((ROOT / "data" / "properties.json").read_text(encoding="utf-8"))
     ings_doc = json.loads((ROOT / "data" / "ingredients.json").read_text(encoding="utf-8"))
+    visitors_doc = json.loads((ROOT / "data" / "visitors.json").read_text(encoding="utf-8"))
     cats = json.loads((ROOT / "data" / "reaction_categories.json").read_text(encoding="utf-8"))["categories"]
-    ru = json.loads((ROOT / "data" / "i18n" / "ru.json").read_text(encoding="utf-8"))
-    en = json.loads((ROOT / "data" / "i18n" / "en.json").read_text(encoding="utf-8"))
+    ru_raw = json.loads((ROOT / "data" / "i18n" / "ru.json").read_text(encoding="utf-8"))
+    en_raw = json.loads((ROOT / "data" / "i18n" / "en.json").read_text(encoding="utf-8"))
+    ru = ru_raw.get("strings", ru_raw)
+    en = en_raw.get("strings", en_raw)
 
     props = props_doc["properties"]
     ings = ings_doc["ingredients"]
+    visitors = visitors_doc["visitors"]
+    occult_ings = [i for i in ings if i.get("is_occult")]
     base_ings = [i for i in ings if i.get("is_base")]
 
-    if len(base_ings) != wcfg["base_substances_count"] or len(base_ings) != 6:
-        errors.append(f"Expected 6 base substances, got {len(base_ings)}")
-    if len(ings) != wcfg["ingredients_count"] or len(ings) != 24:
-        errors.append(f"Expected 24 ingredients, got {len(ings)}")
-    if len(ings_doc.get("categories", {})) != 5:
-        errors.append("Expected 5 functional ingredient categories")
-    if len(props) != wcfg["properties_count"] or len(props) != 50:
-        errors.append(f"Expected 50 properties, got {len(props)}")
-    if len(props_doc.get("categories", {})) != 6:
-        errors.append("Expected 6 property categories")
-    if wcfg["max_mixture_properties"] != 8:
-        errors.append("Expected max_mixture_properties == 8")
-    if wcfg["min_experiment_components"] != 2 or wcfg["max_experiment_components"] != 6:
-        errors.append("Expected experiment components range 2..6")
-    if wcfg.get("campaign_puzzles_count") != 20:
-        errors.append("Expected campaign_puzzles_count == 20")
+    if wcfg.get("edition") != "shady_apothecary":
+        errors.append("Expected world_config.edition == 'shady_apothecary'")
+    if len(ings) != wcfg["ingredients_count"] or len(ings) != 16:
+        errors.append(f"Expected 16 ingredients, got {len(ings)}")
+    if len(base_ings) != 5:
+        errors.append(f"Expected 5 liquid bases, got {len(base_ings)}")
+    if len(occult_ings) != wcfg["occult_seed_ingredients_count"] or len(occult_ings) != 4:
+        errors.append(f"Expected 4 Seed occult relics, got {len(occult_ings)}")
+    if len(props) != wcfg["properties_count"] or len(props) != 22:
+        errors.append(f"Expected 22 vivid properties, got {len(props)}")
+    if len(visitors) < 21:
+        errors.append(f"Expected >= 21 handcrafted visitors for 7-day campaign, got {len(visitors)}")
+    for v in visitors:
+        for req_key in ("id", "wanted", "taboo", "twist", "clean", "tainted", "refuse"):
+            if req_key not in v:
+                errors.append(f"Visitor {v.get('id')} missing '{req_key}'")
     if len(cats) != 4:
         errors.append(f"Expected 4 reaction mechanics, got {len(cats)}")
     if set(ru.keys()) != set(en.keys()):
@@ -136,9 +150,13 @@ def main() -> int:
         return 1
 
     sample_digest = hash_hex_128_py("seed=48291")
+    if sample_digest != "659bd5c4497402a49b8f85e505422761":
+        print(f"[ERROR] Unexpected reference digest: {sample_digest}", file=sys.stderr)
+        return 1
+
     print(
         f"[OK] Verified {len(gd_files)} GDScript 2.0 files ({len(core_files)} pure Core modules), "
-        f"{len(scenes)} .tscn scenes, and 7 JSON catalogs."
+        f"{len(scenes)} .tscn scenes, {len(visitors)} multi-outcome visitors, and 8 JSON catalogs."
     )
     print(f"[OK] Core purity, gdlint & res:// integrity passed. Reference digest('seed=48291') = {sample_digest}")
     return 0

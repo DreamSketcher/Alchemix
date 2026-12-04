@@ -195,7 +195,7 @@ async function loadCatalogs() {
     ingredientsById,
     visitorsList: visitorsDoc.visitors || [],
     balance,
-    i18n: { ru: ru.strings || {}, en: en.strings || {} },
+    i18n: { ru: ru.strings || ru || {}, en: en.strings || en || {} },
   };
 }
 
