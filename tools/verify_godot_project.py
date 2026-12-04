@@ -127,8 +127,18 @@ def main() -> int:
         errors.append(f"Expected 4 Seed occult relics, got {len(occult_ings)}")
     if len(props) != wcfg["properties_count"] or len(props) != 22:
         errors.append(f"Expected 22 vivid properties, got {len(props)}")
-    if len(visitors) < 21:
-        errors.append(f"Expected >= 21 handcrafted visitors for 7-day campaign, got {len(visitors)}")
+    if len(visitors) < 30:
+        errors.append(f"Expected >= 30 handcrafted visitors with varied task constraints, got {len(visitors)}")
+    task_types_found = {v.get("task_type", "brew_order") for v in visitors}
+    expected_task_types = {
+        "brew_order",
+        "exact_formula",
+        "step_limit",
+        "forbidden_ingredient",
+        "relic_assay",
+    }
+    if not expected_task_types.issubset(task_types_found):
+        errors.append(f"Missing visitor task types: {expected_task_types - task_types_found}")
     for v in visitors:
         for req_key in ("id", "wanted", "taboo", "twist", "clean", "tainted", "refuse"):
             if req_key not in v:

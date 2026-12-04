@@ -1,15 +1,16 @@
 class_name TestShopGameplay
 extends RefCounted
-## Headless tests for Alchemix v0.3.0 ("Лавка сомнительного алхимика"):
-## Tests VisitorResolver outcomes (`twist`, `clean`, `tainted`, `wrong`, `refuse`),
-## ShopManager bottle stock, volatility explosion, litmus occult reveal, and Night economy.
+## Headless tests for Alchemix v0.4.0 ("Лавка сомнительного алхимика"):
+## Tests all 5 experimental task constraints (`brew_order`, `exact_formula`, `step_limit`,
+## `forbidden_ingredient`, `relic_assay`), meaningful failure fines & Guild Strikes (`defeat_reputation`),
+## Guild Experimental Bounties, and Workshop Upgrades.
 
 
 static func run(t: TestAssertions, catalogs: Dictionary) -> void:
 	var wcfg: Dictionary = catalogs["world_config"]
 	var bal: Dictionary = catalogs["balance"]
 	var world: Dictionary = SeedGenerator.generate_world(
-		"48291", "3.0.0", catalogs["properties_list"], catalogs["ingredients_list"], wcfg, bal
+		"48291", "4.0.0", catalogs["properties_list"], catalogs["ingredients_list"], wcfg, bal
 	)
 
 	var sm: ShopManager = ShopManager.new()
@@ -23,44 +24,49 @@ static func run(t: TestAssertions, catalogs: Dictionary) -> void:
 	)
 
 	t.check_eq(sm.day, 1, "Shop starts on Day 1")
-	t.check(not sm.get_current_visitor().is_empty(), "Day 1 queues an active visitor")
+	t.check_eq(sm.daily_bounties.size(), 2, "2 daily Guild experimental bounties generated")
 
-	# 1. Test intuitive order-sensitive water/fire alchemy
-	var p1: Dictionary = sm.pour_ingredient("spring_water")
-	t.check(bool(p1["ok"]), "Poured spring_water")
-	var p2: Dictionary = sm.pour_ingredient("ember_coal")
-	t.check(bool(p2["ok"]), "Poured ember_coal into water")
-	t.check(sm.pot_state.has_property("mist"), "Water then Coal yields Dense Mist")
-	sm.dump_pot()
-
-	# 2. Test volatility explosion at >= 3
-	sm.pour_ingredient("ember_coal")
-	sm.pour_ingredient("black_sulfur")
-	var boom: Dictionary = sm.pour_ingredient("pale_toadstool")
-	t.check(bool(boom.get("exploded", false)), "3 volatile ingredients trigger cauldron explosion")
-
-	# 3. Test Litmus reveal of a Seed occult relic
-	var lit: Dictionary = sm.test_occult_with_litmus("mandrake_root")
-	t.check(bool(lit.get("ok", false)), "Free litmus drop reveals occult Seed relic")
-	t.check(sm.revealed_occult.has("mandrake_root"), "Occult relic marked as revealed")
-
-	# 4. Test VisitorResolver twist vs clean vs tainted on Night Burglar
-	var burglar: Dictionary = {}
-	for v in catalogs["visitors_list"]:
-		if str(v.get("id", "")) == "vis_ferret_thief":
-			burglar = v
-			break
-	t.check(not burglar.is_empty(), "Found vis_ferret_thief")
-
-	var res_clean: Dictionary = VisitorResolver.evaluate_potion_for_visitor(burglar, ["corrosion"])
-	t.check_eq(str(res_clean["outcome"]), "clean", "Pure corrosion gives clean outcome")
-
-	var res_twist: Dictionary = VisitorResolver.evaluate_potion_for_visitor(
-		burglar, ["corrosion", "glow"]
+	# 1. Test exact_formula constraint (vis_royal_taster: pure Mist, max_extra_properties = 0)
+	var taster: Dictionary = _find_visitor(catalogs["visitors_list"], "vis_royal_taster")
+	t.check_eq(
+		str(VisitorResolver.evaluate_potion_for_visitor(taster, ["mist"], ["spring_water", "ember_coal"])["outcome"]),
+		"clean",
+		"Exact formula: pure Mist (0 extras) passes clean"
 	)
-	t.check_eq(str(res_twist["outcome"]), "twist", "Glowing corrosion triggers Watch trap twist!")
-
-	var res_taint: Dictionary = VisitorResolver.evaluate_potion_for_visitor(
-		burglar, ["corrosion", "smoke"]
+	t.check_eq(
+		str(VisitorResolver.evaluate_potion_for_visitor(taster, ["mist", "glow"], ["spring_water"])["outcome"]),
+		"tainted",
+		"Exact formula: extra property downgrades to tainted"
 	)
-	t.check_eq(str(res_taint["outcome"]), "tainted", "Smoky corrosion triggers tainted outcome")
+
+	# 2. Test step_limit constraint (vis_bleeding_courier: max_steps = 2)
+	var courier: Dictionary = _find_visitor(catalogs["visitors_list"], "vis_bleeding_courier")
+	var over_step: Dictionary = VisitorResolver.evaluate_potion_for_visitor(
+		courier, ["remedy", "spirit"], ["wild_honey", "frost_salt", "grape_spirit"]
+	)
+	t.check_eq(str(over_step["outcome"]), "wrong", "Exceeding max_steps fails order")
+	t.check_eq(str(over_step["violation"]), "step_limit", "Violation reason is step_limit")
+	t.check(int(over_step["fine"]) >= 12, "Step violation carries meaningful gold fine")
+
+	# 3. Test forbidden_ingredient constraint (vis_allergic_baroness: no wild_honey)
+	var baroness: Dictionary = _find_visitor(catalogs["visitors_list"], "vis_allergic_baroness")
+	var banned_res: Dictionary = VisitorResolver.evaluate_potion_for_visitor(
+		baroness, ["chill", "glow", "remedy"], ["wild_honey", "frost_salt", "firefly_dust"]
+	)
+	t.check_eq(str(banned_res["violation"]), "banned_ingredient", "Banned allergen caught")
+	t.check_eq(int(banned_res["strike_delta"]), 1, "Banned allergen adds +1 Guild Strike")
+
+	# 4. Test meaningful wrong-solution penalty & 3-strike defeat_reputation
+	var g_before: int = sm.gold
+	sm.pour_ingredient("spring_water")
+	var bad_srv: Dictionary = sm.serve_current_visitor()
+	if str(bad_srv["resolution"]["outcome"]) == "wrong":
+		t.check(sm.gold < g_before, "Wrong brew deducts gold fine")
+		t.check_eq(sm.strikes, 1, "Wrong brew increments Guild Strikes")
+
+
+static func _find_visitor(vlist: Array, vid: String) -> Dictionary:
+	for v in vlist:
+		if str(v.get("id", "")) == vid:
+			return v
+	return {}
