@@ -1094,6 +1094,527 @@
         "reply_ru": "«Береговой трус! Обойдём мыс на вёслах!»",
         "reply_en": "\"Landlubber coward! We'll row round the headland instead!\""
       }
+    },
+    {
+      "id": "vis_royal_taster",
+      "day_min": 1,
+      "task_type": "exact_formula",
+      "max_extra_properties": 0,
+      "archetype": "noble",
+      "portrait": "🍷",
+      "name_ru": "Мэтр Гуго, придворный дегустатор",
+      "name_en": "Maître Hugo, Royal Taster",
+      "quote_ru": "«У графа сегодня пир, а у меня заложило нос! Дай мне эталонно чистый Густой туман для ингаляции — но УЧТИ: в склянке не должно остаться НИ ЕДИНОГО лишнего свойства (ни стужи, ни жара, ни дыма), иначе рецепторы сожгу!»",
+      "quote_en": "\"The Count feasts tonight and my nose is blocked! Brew pure Dense Mist — ZERO extra properties allowed in the phial (no chill, no heat, no smoke), or you'll ruin my palate!\"",
+      "hint_ru": "ЭТАЛОН (0 лишних свойств): налей Родниковую воду, затем брось Уголь саламандры — стужа и жар взаимно погасят друг друга, оставив идеально чистый Туман!",
+      "hint_en": "PURE FORMULA (0 extra properties): pour Spring Water, then Salamander Coal — chill and heat cancel out into pure Mist!",
+      "base_pay": 30,
+      "wanted": ["mist"],
+      "taboo": ["smoke", "poison", "acid"],
+      "twist": {
+        "required": ["purify", "chill"],
+        "pay": 38,
+        "rep": 12,
+        "suspicion": -4,
+        "reply_ru": "«Морозное Очищение?! Я слышу аромат трюфелей за три квартала! Вот щедрый гонорар!»",
+        "reply_en": "\"Frost Purification?! I can smell truffles three blocks away! Take a royal bonus!\"",
+        "news_ru": "ПИР У ГРАФА: Дегустатор Гуго учуял несвежую устрицу с закрытыми глазами и спас банкет!",
+        "news_en": "COUNT'S BANQUET: Taster Hugo sniffed out a bad oyster blindfolded and saved the feast!"
+      },
+      "clean": {
+        "pay": 30,
+        "rep": 10,
+        "suspicion": -2,
+        "reply_ru": "«Безупречная аптекарская чистота — ни единой посторонней ноты! Браво!»",
+        "reply_en": "\"Impeccable apothecary purity — not a single stray note! Bravo!\"",
+        "news_ru": "ПРИДВОРНАЯ ХРОНИКА: Винный погреб графа высоко оценил чистоту перегонки в Вересковом переулке.",
+        "news_en": "COURT NOTE: The Count's cellar praised the distillation purity in Heather Alley."
+      },
+      "tainted": {
+        "pay": 4,
+        "rep": -14,
+        "suspicion": 12,
+        "reply_ru": "«Кхе! Примесь в эталонной пробе! На пиру перепутаю уксус с бургундским!»",
+        "reply_en": "\"Cough! Impurities in a standard sample! I'll mistake vinegar for Burgundy!\"",
+        "news_ru": "КОНФУЗ НА БАНКЕТЕ: Дегустатор графа одобрил прокисший сидр вместо марочного вина!",
+        "news_en": "BANQUET BLUNDER: The Count's taster approved sour cider as vintage wine!"
+      },
+      "refuse": {
+        "rep": -5,
+        "suspicion": 0,
+        "reply_ru": "«Даже простой дистиллят сварить боишься? Позор цеху!»",
+        "reply_en": "\"Afraid to brew a simple clean vapor? Shame on your guild!\""
+      }
+    },
+    {
+      "id": "vis_bleeding_courier",
+      "day_min": 1,
+      "task_type": "step_limit",
+      "max_steps": 2,
+      "archetype": "guard",
+      "portrait": "🏹",
+      "name_ru": "Гонец Ветер со стрелой в плече",
+      "name_en": "Courier Gale, Arrow-Grazed",
+      "quote_ru": "«Конь взмылен, у меня срочный пакет коменданту! Некогда ждать долгой варки: плесни МАКСИМУМ 2 склянки — нужны Целебность и Винный дух (или Жар), чтобы доскакать до цитадели!»",
+      "quote_en": "\"My mount's lathered and I carry urgent dispatches! No time for slow brewing: MAX 2 bottles — give me Remedy + Spirit (or Heat) so I make the citadel!\"",
+      "hint_ru": "СПРИНТ (макс. 2 шага!): Дикий мёд + Виноградный спирт (или Уголь). ХИТРОСТЬ за 2 шага: Дикий мёд + Светлячковая пыль — и рану стянет, и дорогу в потёмках осветит!",
+      "hint_en": "SPRINT (max 2 steps!): Wild Honey + Grape Spirit (or Coal). TWIST in 2 steps: Wild Honey + Firefly Dust heals and lights the night road!",
+      "base_pay": 28,
+      "wanted": ["remedy", "spirit"],
+      "alt_wanted": ["remedy", "heat"],
+      "taboo": ["sleep", "poison", "lethargy"],
+      "twist": {
+        "required": ["remedy", "glow"],
+        "pay": 34,
+        "rep": 12,
+        "suspicion": -8,
+        "reply_ru": "«Плечо зажило вмиг, да ещё склянка светит как сигнальный рожок! Дозор тебя не забудет!»",
+        "reply_en": "\"Shoulder knit in a flash and the phial shines like a signal flare! The garrison won't forget!\"",
+        "news_ru": "ВЕСТНИК ГАРНИЗОНА: Ночной гонец доставил пакет коменданту рекордно быстро.",
+        "news_en": "GARRISON DISPATCH: The night courier delivered sealed orders in record time."
+      },
+      "clean": {
+        "pay": 28,
+        "rep": 9,
+        "suspicion": -5,
+        "reply_ru": "«Ух, обжигает и бодрит! В седло — и марш!»",
+        "reply_en": "\"Burns sharp and clears the head! Back in the saddle!\"",
+        "news_ru": "ДОРОЖНЫЕ ВЕСТИ: Цитадель вовремя получила предупреждение о разбойниках на тракте.",
+        "news_en": "ROAD NEWS: The citadel received timely warning of highwaymen on the pike."
+      },
+      "tainted": {
+        "pay": 5,
+        "rep": -14,
+        "suspicion": 16,
+        "reply_ru": "«Глаза слипаются в седле… Что ты мне намешал?!»",
+        "reply_en": "\"My eyelids droop in the saddle... What did you mix?!\"",
+        "news_ru": "ЧП НА ТРАКТЕ: Вестовой коменданта уснул в седле и уронил сумку в канаву!",
+        "news_en": "HIGHWAY MISHAP: The commandant's courier fell asleep riding and dropped his pouch!"
+      },
+      "refuse": {
+        "rep": -7,
+        "suspicion": 6,
+        "reply_ru": "«Отказать гонцу при исполнении?! Доложу караульному офицеру!»",
+        "reply_en": "\"Refusing a king's rider on duty?! I'll report this to the Watch captain!\""
+      }
+    },
+    {
+      "id": "vis_allergic_baroness",
+      "day_min": 2,
+      "task_type": "forbidden_ingredient",
+      "banned_ingredients": ["wild_honey", "dreamleaf"],
+      "archetype": "noble",
+      "portrait": "🪭",
+      "name_ru": "Баронесса Изольда в шёлковой вуали",
+      "name_en": "Baroness Isolde in Silk Veil",
+      "quote_ru": "«От любой капли Дикого мёда или Сон-травы я покрываюсь ужасными пятнами и задыхаюсь! Свари мне морозно-сияющий эликсир (Стужа + Свечение) для великосветского раута — БЕЗ мёда и сон-травы!»",
+      "quote_en": "\"A single drop of Wild Honey or Dreamleaf gives me dreadful hives! Brew me a frosty luminous elixir (Chill + Glow) for tonight's salon — STRICTLY NO Honey or Dreamleaf!\"",
+      "hint_ru": "ЗАПРЕТ АЛЛЕРГЕНОВ (нельзя Дикий мёд и Сон-траву!): смешай Морозную соль + Светлячковую пыль. ХИТРОСТЬ: Вода → Уголь → Светлячки → Морозная соль дадут таинственную Незримость с Кристаллом!",
+      "hint_en": "ALLERGEN BAN (no Wild Honey or Dreamleaf!): Frost Salt + Firefly Dust. TWIST: Water -> Coal -> Firefly -> Frost Salt yields Crystal Invisibility!",
+      "base_pay": 32,
+      "wanted": ["chill", "glow"],
+      "taboo": ["smoke", "acid", "poison"],
+      "twist": {
+        "required": ["veil", "crystal"],
+        "pay": 42,
+        "rep": 14,
+        "suspicion": -6,
+        "gift_ingredient": "firefly_dust",
+        "reply_ru": "«Кристальная полупрозрачная вуаль?! Графиня лопнет от зависти! Возьми ларец светлячков!»",
+        "reply_en": "\"A crystalline shimmering veil?! The Countess will burst with envy! Take my firefly casket!\"",
+        "news_ru": "СВЕТСКАЯ МОДА: Баронесса Изольда произвела фурор призрачно-алмазным шлейфом на балу!",
+        "news_en": "HIGH SOCIETY: Baroness Isolde dazzled the ball with an ethereal diamond shimmer!"
+      },
+      "clean": {
+        "pay": 32,
+        "rep": 10,
+        "suspicion": -2,
+        "reply_ru": "«Прохладно, свежо и ни намёка на пыльцу! Вы настоящий дамский угодник!»",
+        "reply_en": "\"Cool, radiant, and zero pollen! You are a true master of the craft!\"",
+        "news_ru": "БАЛЬНЫЕ ЗАМЕТКИ: Дамы высшего света шепчутся о новом эликсире свежести.",
+        "news_en": "SALON GOSSIP: Noblewomen whisper of a refreshing frost-glow tonic."
+      },
+      "tainted": {
+        "pay": 0,
+        "rep": -18,
+        "suspicion": 18,
+        "reply_ru": "«Апчхи! От флакона несёт гарью и кислотой! Моё лицо!»",
+        "reply_en": "\"Achoo! It reeks of soot and acid! My complexion!\"",
+        "news_ru": "СКАНДАЛ НА РАУТЕ: Баронесса Изольда упала в обморок от едких духов и грозит судом аптекарю!",
+        "news_en": "BALLROOM SCANDAL: Baroness Isolde fainted from caustic perfume and threatened a lawsuit!"
+      },
+      "refuse": {
+        "rep": -6,
+        "suspicion": 0,
+        "reply_ru": "«Фи, какая мужланская лавчонка!»",
+        "reply_en": "\"Pah, what a boorish little hovel!\""
+      }
+    },
+    {
+      "id": "vis_guild_examiner",
+      "day_min": 2,
+      "task_type": "exact_formula",
+      "max_extra_properties": 0,
+      "archetype": "inquisitor",
+      "portrait": "⚖️",
+      "name_ru": "Старшина Бруно, ревизор Цеха",
+      "name_en": "Warden Bruno, Guild Examiner",
+      "quote_ru": "«Контрольная закупка Аптекарского цеха! Сдай мне эталонную Коррозию: в колбе должно остаться СТРОГО ОДНО свойство без малейших следов кислоты, железа, дыма или свечения!»",
+      "quote_en": "\"Unannounced Guild purity check! Produce standard-grade Corrosion: STRICTLY ONE property in the phial — zero leftover acid, metal, smoke, or glow!\"",
+      "hint_ru": "ЭТАЛОН ЧИСТОТЫ (0 лишних свойств): Купорос + Железная окалина нацело поглощают друг друга, оставляя одну чистую Коррозию! Либо ХИТРОСТЬ: чистое Забвение (Спирт + Сон-трава) — ревизор забудет цель визита!",
+      "hint_en": "PURE ASSAY (0 extra properties): Vitriol + Iron Scale consume each other into pure Corrosion! TWIST: pure Oblivion (Spirit + Dreamleaf) makes him forget the audit!",
+      "base_pay": 34,
+      "wanted": ["corrosion"],
+      "taboo": ["smoke", "poison", "glow"],
+      "twist": {
+        "required": ["amnesia"],
+        "pay": 40,
+        "rep": 12,
+        "suspicion": -14,
+        "reply_ru": "«Так-так, понюхаем пробу… Погодите, а зачем я сюда шёл? Ах да, выписать вам премию за образцовый порядок!»",
+        "reply_en": "\"Let's sniff the sample... Wait, why did I come here? Ah yes — to award you a Guild commendation!\"",
+        "news_ru": "КУРЬЁЗ В ЦЕХЕ: Старшина Бруно вернулся с ревизии без журнала штрафов, но в прекрасном расположении духа.",
+        "news_en": "GUILD ODDITY: Warden Bruno returned without his fine-book, humming cheerfully."
+      },
+      "clean": {
+        "pay": 34,
+        "rep": 14,
+        "suspicion": -8,
+        "reply_ru": "«Стопроцентная реакция без осадка! Заношу вашу лавку в почётный реестр Цеха».",
+        "reply_en": "\"One-hundred-percent reaction with zero residue! Entering your shop in the Honor Roll.\"",
+        "news_ru": "ВЕДОМОСТИ ЦЕХА: Лавка в Вересковом переулке подтвердила квалификацию чистой пробы.",
+        "news_en": "GUILD BULLETIN: The Heather Alley shop passed its unannounced purity audit."
+      },
+      "tainted": {
+        "pay": 0,
+        "rep": -18,
+        "suspicion": 20,
+        "reply_ru": "«Мутный осадок на стенках! Штраф в кассу Цеха!»",
+        "reply_en": "\"Cloudy residue on the glass! A heavy fine to the Guild chest!\"",
+        "news_ru": "ШТРАФНОЙ ЛИСТ: Ревизор Бруно уличил лавку Верескового переулка в грязной перегонке.",
+        "news_en": "FINE NOTICE: Warden Bruno cited the Heather Alley apothecary for sloppy distillation."
+      },
+      "refuse": {
+        "rep": -12,
+        "suspicion": 14,
+        "reply_ru": "«Уклонение от цеховой пробы?! Готовь кошель для пени!»",
+        "reply_en": "\"Evading a Guild purity check?! Prepare to pay penalties!\""
+      }
+    },
+    {
+      "id": "vis_siege_sapper",
+      "day_min": 3,
+      "task_type": "step_limit",
+      "max_steps": 2,
+      "archetype": "artisan",
+      "portrait": "🧨",
+      "name_ru": "Десятник Кремень, каменотёс-подрывник",
+      "name_en": "Foreman Flint, Quarry Sapper",
+      "quote_ru": "«В штольне обвал, рабочих зажало глыбой! Мне нужен мгновенный двухкомпонентный состав Жидкого пламени — СТРОГО НЕ БОЛЬШЕ 2 склянок в котле, многослойные смеси гаснут в сырости!»",
+      "quote_en": "\"Rockslide trapped miners in the drift! I need a punchy two-part Liquid Blaze — STRICTLY MAX 2 bottles in the pot, complex mixesfizzle in damp air!\"",
+      "hint_ru": "ЛИМИТ 2 ШАГА: Каменное масло + Уголь саламандры = Жидкое пламя. ХИТРОСТЬ за 2 шага: Купорос + Железная окалина = Коррозия (бесшумно разъест известняк без пожара в шахте!).",
+      "hint_en": "MAX 2 STEPS: Rock Oil + Salamander Coal = Blaze. TWIST in 2 steps: Vitriol + Iron Scale = Corrosion (melts the boulder without underground fire!).",
+      "base_pay": 34,
+      "wanted": ["blaze"],
+      "alt_wanted": ["corrosion"],
+      "taboo": ["aqua", "chill", "smoke"],
+      "twist": {
+        "required": ["corrosion"],
+        "pay": 42,
+        "rep": 15,
+        "suspicion": -8,
+        "gift_ingredient": "ember_coal",
+        "reply_ru": "«Растворить плиту без взрыва и угарного газа?! Гениально! Держи мешок лучшего жарового угля из забоя!»",
+        "reply_en": "\"Melt the slab without blast or choke-damp?! Genius! Catch a sack of prime deep-seam coal!\"",
+        "news_ru": "СПАСЕНИЕ В КАМЕНОЛОМНЕ: Завал разобрали химическим составом без единого ожога у горняков!",
+        "news_en": "QUARRY RESCUE: Trapped miners freed cleanly by an alchemical stone-solvent!"
+      },
+      "clean": {
+        "pay": 34,
+        "rep": 10,
+        "suspicion": 4,
+        "reply_ru": "«Ух, ядрёная смесь! Сейчас прожжём проход мигом!»",
+        "reply_en": "\"Fierce stuff! We'll blast that tunnel clear in minutes!\"",
+        "news_ru": "ГРОХОТ ЗА СТЕНОЙ: Подрывники успешно пробили завал в северной штольне.",
+        "news_en": "DISTANT BOOM: Quarry sappers blasted clear the northern rockslide."
+      },
+      "tainted": {
+        "pay": 6,
+        "rep": -14,
+        "suspicion": 16,
+        "reply_ru": "«От смеси валит чад — в узкой шахте все перекашляют!»",
+        "reply_en": "\"Smoking already — everyone in the shaft will choke!\"",
+        "news_ru": "ДЫМ В ШТОЛЬНЕ: Горняков вытащили, но половину смены откачивали от копоти.",
+        "news_en": "SHAFT SMOKE: Miners rescued, though half the crew coughed soot till dusk."
+      },
+      "refuse": {
+        "rep": -10,
+        "suspicion": 0,
+        "reply_ru": "«Там люди под камнем, а ты склянки жалеешь?!»",
+        "reply_en": "\"Men are trapped under stone and you hoard phials?!\""
+      }
+    },
+    {
+      "id": "vis_monastery_herbalist",
+      "day_min": 3,
+      "task_type": "forbidden_ingredient",
+      "banned_ingredients": ["vitriol", "iron_scale"],
+      "archetype": "monk",
+      "portrait": "🌿",
+      "name_ru": "Сестра Агата, травница приюта",
+      "name_en": "Sister Agatha, Infirmary Herbalist",
+      "quote_ru": "«Купцы дерут втридорога за Купорос и Железо, а устав приюта запрещает брать цеховые кислоты! Свари для стерилизации ланцетов чистую Едкость из простых стихий — БЕЗ Купороса и Железной окалины, и обязательно убери Едкий дым!»",
+      "quote_en": "\"Guild merchants gouge on Vitriol and Iron! Synthesize clean Acid from natural elements to sterilize our lancets — NO Vitriol or Iron Scale, and clear out all Acrid Smoke!\"",
+      "hint_ru": "ЗАПРЕТ КУПОРОСА И ЖЕЛЕЗА: Родниковая вода + Чёрная сера рождают Едкость (с дымом), а щепотка Морозной соли превратит Дым в чистый Кристалл!",
+      "hint_en": "NO VITRIOL OR IRON: Spring Water + Black Sulfur creates Acid (+ Smoke), then Frost Salt crystallizes away the Smoke!",
+      "base_pay": 38,
+      "wanted": ["acid"],
+      "taboo": ["smoke", "poison", "blaze"],
+      "twist": {
+        "required": ["acid", "glow", "crystal"],
+        "pay": 46,
+        "rep": 16,
+        "suspicion": -10,
+        "gift_ingredient": "frost_salt",
+        "reply_ru": "«Кристальная светящаяся кислота из простой воды и серы?! Настоящее чудо науки! Примите соль из горных ключей!»",
+        "reply_en": "\"Luminous crystal acid synthesized from plain water and sulfur?! A marvel! Take this mountain frost-salt!\"",
+        "news_ru": "БЛАГОДАРНОСТЬ ПРИЮТА: Монастырский лазарет ставит в пример искусство мастера Верескового переулка.",
+        "news_en": "INFIRMARY PRAISE: The abbey clinic hailed the ingenuity of Heather Alley's apothecary."
+      },
+      "clean": {
+        "pay": 38,
+        "rep": 12,
+        "suspicion": -6,
+        "reply_ru": "«Чистая как слеза протрава без единого клуба копоти! Спаси вас небо!»",
+        "reply_en": "\"Crystal-clear sterilizer without a wisp of soot! Bless your craft!\"",
+        "news_ru": "ДОБРАЯ СЛАВА: Приютские лекари успешно провели сложные операции чистым инструментом.",
+        "news_en": "GOOD TIDINGS: Infirmary surgeons completed delicate operations with spotless steel."
+      },
+      "tainted": {
+        "pay": 8,
+        "rep": -12,
+        "suspicion": 12,
+        "reply_ru": "«Кхе-кхе! От склянки чадит серой на весь покой!»",
+        "reply_en": "\"Cough! It fumes sulfur across the entire ward!\"",
+        "news_ru": "ПЕРЕПОЛОХ В ПРИЮТЕ: Пациентов пришлось выводить во двор из-за серного дыма.",
+        "news_en": "WARD EVACUATION: Patients were ushered into the courtyard after sulfur fumes filled the hall."
+      },
+      "refuse": {
+        "rep": -8,
+        "suspicion": 0,
+        "reply_ru": "«Жаль… Без чистых ланцетов раны снова загноятся».",
+        "reply_en": "\"A pity... Without clean lancets, wounds will fester.\""
+      }
+    },
+    {
+      "id": "vis_relic_antiquarian",
+      "day_min": 3,
+      "task_type": "relic_assay",
+      "requires_occult": true,
+      "archetype": "witch",
+      "portrait": "🔭",
+      "name_ru": "Магистр Варфоломей, ловец реликвий",
+      "name_en": "Magister Bartholomew, Relic Seeker",
+      "quote_ru": "«Обычные травы мне скучны! Я плачу золотом за живую трансмутацию ОККУЛЬТНОЙ РЕЛИКВИИ этого мира: влей любую из 4 Тайных реликвий и получи высший эффект — Незримость, Сыворотку правды, Ложное золото или Мнимую смерть!»",
+      "quote_en": "\"Mundane herbs bore me! Pour at least one OCCULT SEED RELIC into your pot and transmute any supreme effect — Invisibility, Truth Serum, Fool's Gold, or Feigned Death!\"",
+      "hint_ru": "ЭКСПЕРТИЗА РЕЛИКВИИ (нужна 1 реликвия с Полки III!): раскрой лакмусом любую реликвию Seed и соедини её с нужной ей основой (Водой, Спиртом, Маслом или Мёдом)!",
+      "hint_en": "RELIC ASSAY (must use a Shelf III Seed Relic!): reveal any Seed Relic with Litmus and mix it with its matching base!",
+      "base_pay": 46,
+      "wanted": ["veil"],
+      "alt_wanted_any": ["veil", "truth", "gold_sheen", "lethargy"],
+      "taboo": ["smoke", "poison"],
+      "twist": {
+        "required": ["truth", "purify"],
+        "pay": 58,
+        "rep": 16,
+        "suspicion": -8,
+        "gift_ingredient": "phoenix_ash",
+        "reply_ru": "«Истинный резонанс реликвии в паре с Очищением! Возьми щепотку подлинного Пепла Феникса из моих странствий!»",
+        "reply_en": "\"True relic resonance paired with Purification! Accept genuine Phoenix Ash from my travels!\"",
+        "news_ru": "НАУЧНАЯ СЕНСАЦИЯ: Тракт Варфоломея прославил редкие трансмутации Верескового переулка!",
+        "news_en": "SCHOLARLY SENSATION: Bartholomew's treatise celebrated the rare transmutations of Heather Alley!"
+      },
+      "clean": {
+        "pay": 46,
+        "rep": 14,
+        "suspicion": 0,
+        "reply_ru": "«Подлинное излучение древнего образца! Каждая монета заслужена сполна!»",
+        "reply_en": "\"Authentic aura of an arcane specimen! Every gold piece well earned!\"",
+        "news_ru": "ЗАПИСКИ АНТИКВАРА: В городе подтвердили подлинность редких алхимических реликвий.",
+        "news_en": "ANTIQUARIAN NOTES: Scholars confirmed authentic arcane relics circulating in town."
+      },
+      "tainted": {
+        "pay": 10,
+        "rep": -12,
+        "suspicion": 14,
+        "reply_ru": "«Реликвия сработала, но зачем вы испортили эфир копотью?!»",
+        "reply_en": "\"The relic reacted, yet why spoil the aether with foul smoke?!\"",
+        "news_ru": "СПОР УЧЁНЫХ: Опыт магистра Варфоломея закончился закопчённым париком.",
+        "news_en": "SAVANTS' QUARREL: Magister Bartholomew's demonstration ended with a singed wig."
+      },
+      "refuse": {
+        "rep": -4,
+        "suspicion": 0,
+        "reply_ru": "«Значит, слухи о ваших редких образцах — пустое бахвальство».",
+        "reply_en": "\"So rumors of your rare specimens were mere tavern boasting.\""
+      }
+    },
+    {
+      "id": "vis_duelist_second",
+      "day_min": 4,
+      "task_type": "step_limit",
+      "max_steps": 3,
+      "archetype": "noble",
+      "portrait": "🤺",
+      "name_ru": "Капитан Ренар, секундант на дуэли",
+      "name_en": "Captain Renard, Duelist's Second",
+      "quote_ru": "«Через четверть часа у старой мельницы скрестят шпаги два повесы! Времени в обрез — МАКСИМУМ 3 склянки: дай либо Ложное золото откупиться от долга чести, либо Забвение в походную флягу!»",
+      "quote_en": "\"Swords cross at the old mill in fifteen minutes! MAX 3 bottles: brew Fool's Gold to settle the debt of honor, or Oblivion for their hip-flask!\"",
+      "hint_ru": "СПРИНТ ≤3 ШАГОВ: Масло + Железо + Светлячки = Ложное золото (3 шага), либо Спирт + Сон-трава = Забвение (2 шага). ХИТРОСТЬ за 3 шага: Спирт + Сон-трава + Дикий мёд помирят дуэлянтов без крови!",
+      "hint_en": "MAX 3 STEPS: Oil + Iron + Firefly = Fool's Gold (3), or Spirit + Dreamleaf = Oblivion (2). TWIST in 3 steps: Spirit + Dreamleaf + Honey reconciles them!",
+      "base_pay": 38,
+      "wanted": ["gold_sheen"],
+      "alt_wanted": ["amnesia"],
+      "taboo": ["poison", "acid", "smoke"],
+      "twist": {
+        "required": ["amnesia", "remedy"],
+        "pay": 46,
+        "rep": 15,
+        "suspicion": -10,
+        "reply_ru": "«Медовый напиток примирения! Оба бретера обнялись и поехали пировать, позабыв обиду!»",
+        "reply_en": "\"Honeyed draught of peace! Both hotheads embraced and rode off to feast, grievance forgotten!\"",
+        "news_ru": "МИР У МЕЛЬНИЦЫ: Кровавая дуэль двух дворян чудесным образом обернулась братским тостом!",
+        "news_en": "PEACE AT THE MILL: A bloody duel between two nobles miraculously turned into a brotherly toast!"
+      },
+      "clean": {
+        "pay": 38,
+        "rep": 10,
+        "suspicion": 2,
+        "reply_ru": "«Точно ко времени! Скачу во весь опор спасать горячие головы!»",
+        "reply_en": "\"Right on time! Riding full gallop to save two reckless necks!\"",
+        "news_ru": "СВЕТСКАЯ ХРОНИКА: Поединок за городской заставой улажен полюбовно до первого укола.",
+        "news_en": "SOCIETY PAGE: The dawn duel beyond the gate was settled before first blood."
+      },
+      "tainted": {
+        "pay": 8,
+        "rep": -14,
+        "suspicion": 18,
+        "reply_ru": "«Фляга жжёт губы! Как бы они и секундантов не вызвали на бой!»",
+        "reply_en": "\"It blisters the lips! They'll challenge the seconds next!\"",
+        "news_ru": "ПОТАСОВКА У МЕЛЬНИЦЫ: Дуэлянты и секунданты подрались ножнами из-за жгучего вина!",
+        "news_en": "MILL BRAWL: Duelists and seconds traded scabbard blows over a burning flask!"
+      },
+      "refuse": {
+        "rep": -7,
+        "suspicion": 4,
+        "reply_ru": "«Если прольётся дворянская кровь — Дозор перетряхнёт весь квартал!»",
+        "reply_en": "\"If noble blood spills, the Watch willcomb every alley!\""
+      }
+    },
+    {
+      "id": "vis_paranoid_judge",
+      "day_min": 4,
+      "task_type": "forbidden_ingredient",
+      "banned_ingredients": ["grape_spirit", "pale_toadstool"],
+      "archetype": "inquisitor",
+      "portrait": "📜",
+      "name_ru": "Судья Мордехай, верховный трибунал",
+      "name_en": "Judge Mordecai of the High Bench",
+      "quote_ru": "«Завтра слушание века, а бессонница сводит меня с ума! Я трезвенник и боюсь отравителей: свари Очищение со Сном СТРОГО БЕЗ капли Виноградного спирта и Бледной поганки!»",
+      "quote_en": "\"Trial of the decade tomorrow and insomnia plagues me! I am a teetotaler who dreads poisoners: brew Purification + Sleep with ZERO Grape Spirit or Pale Toadstool!\"",
+      "hint_ru": "ЗАПРЕТ СПИРТА И ПОГАНКИ: Дикий мёд + Морозная соль + Сон-трава дают чистое Очищение со Сном! Добавь Светлячковую пыль для ХИТРОСТИ ясных вещих снов!",
+      "hint_en": "NO SPIRIT OR TOADSTOOL: Wild Honey + Frost Salt + Dreamleaf yields clean Purification + Sleep! Add Firefly Dust for a lucid-dream TWIST!",
+      "base_pay": 42,
+      "wanted": ["purify", "sleep"],
+      "taboo": ["spirit", "poison", "smoke"],
+      "twist": {
+        "required": ["purify", "sleep", "glow"],
+        "pay": 52,
+        "rep": 16,
+        "suspicion": -18,
+        "reply_ru": "«Светлый очищающий сон праведника! Распоряжусь снять ночные дозоры с вашего переулка!»",
+        "reply_en": "\"Luminous, purifying rest! I shall order night patrols eased around your alley!\"",
+        "news_ru": "МУДРЫЙ ПРИГОВОР: Выспавшийся судья Мордехай за полчаса распутал дело казначея!",
+        "news_en": "SOLOMONIC VERDICT: Well-rested Judge Mordecai untangled the treasury case in thirty minutes!"
+      },
+      "clean": {
+        "pay": 42,
+        "rep": 12,
+        "suspicion": -10,
+        "reply_ru": "«Ни хмеля, ни горечи — чистейший покой. Примите судейскую благодарность».",
+        "reply_en": "\"Neither liquor nor bitterness — pure repose. Accept the Court's gratitude.\"",
+        "news_ru": "СУДЕБНЫЙ ВЕСТНИК: Заседание трибунала прошло образцово спокойно.",
+        "news_en": "COURT GAZETTE: Today's High Bench session proceeded with exemplary calm."
+      },
+      "tainted": {
+        "pay": 0,
+        "rep": -20,
+        "suspicion": 26,
+        "reply_ru": "«Караул! Покушение на судью при исполнении!»",
+        "reply_en": "\"Guards! An attempt upon a sitting magistrate!\"",
+        "news_ru": "ОРДЕР ТРИБУНАЛА: Судья Мордехай потребовал проверить все котлы Верескового переулка!",
+        "news_en": "BENCH WARRANT: Judge Mordecai ordered heightened scrutiny of Heather Alley!"
+      },
+      "refuse": {
+        "rep": -8,
+        "suspicion": 6,
+        "reply_ru": "«Отказ верховному судье будет занесён в протокол!»",
+        "reply_en": "\"Refusing a High Magistrate shall be entered into the record!\""
+      }
+    },
+    {
+      "id": "vis_grand_alchemist_audit",
+      "day_min": 5,
+      "task_type": "exact_formula",
+      "requires_occult": true,
+      "max_extra_properties": 1,
+      "archetype": "witch",
+      "portrait": "⚗️",
+      "name_ru": "Магистр Парацельсий, Хранитель Печати",
+      "name_en": "Magister Paracelsius, Keeper of the Seal",
+      "quote_ru": "«Высшее испытание алхимика! Сотвори Сыворотку правды или Незримость при помощи ОККУЛЬТНОЙ РЕЛИКВИИ этого мира — и выдержи эталон чистоты: не более 1 сопутствующего свойства в склянке!»",
+      "quote_en": "\"Supreme Alchemist's Trial! Transmute Truth Serum or Invisibility using an OCCULT SEED RELIC — maintaining high purity: at most 1 extra property in the phial!\"",
+      "hint_ru": "ВЫСШИЙ ЭКЗАМЕН (Реликвия Seed + макс. 1 лишнее свойство!): возьми открытую Реликвию для Правды или Незримости и смешай напрямую с её резонансной основой за 2 шага!",
+      "hint_en": "SUPREME ASSAY (Seed Relic + max 1 extra property!): pair your discovered Truth or Invisibility Relic directly with its resonant liquid base in 2 steps!",
+      "base_pay": 56,
+      "wanted": ["truth"],
+      "alt_wanted": ["veil"],
+      "taboo": ["poison", "smoke", "acid"],
+      "twist": {
+        "required": ["truth", "veil"],
+        "pay": 72,
+        "rep": 22,
+        "suspicion": -20,
+        "gift_ingredient": "basilisk_tear",
+        "reply_ru": "«Двойная трансмутация Незримой Истины высокой чистоты?! Снимаю шляпу перед Гранд-Мастером!»",
+        "reply_en": "\"Dual high-purity Unseen Truth?! I bow before a true Grandmaster!\"",
+        "news_ru": "ЗОЛОТАЯ ПЕЧАТЬ: Хранитель Парацельсий назвал лавку Верескового переулка лучшей в королевстве!",
+        "news_en": "GOLDEN SEAL: Keeper Paracelsius named Heather Alley's lab the finest in the realm!"
+      },
+      "clean": {
+        "pay": 56,
+        "rep": 18,
+        "suspicion": -12,
+        "reply_ru": "«Ювелирная двухшаговая возгонка реликвии! Примите печать Мастера и кошель золота!»",
+        "reply_en": "\"Jewel-clean two-step relic sublimation! Accept the Master's purse!\"",
+        "news_ru": "ПОЧЁТ АКАДЕМИИ: Магистр Парацельсий поставил высший балл алхимику Верескового переулка.",
+        "news_en": "ACADEMY HONORS: Magister Paracelsius awarded top honors in Heather Alley."
+      },
+      "tainted": {
+        "pay": 12,
+        "rep": -14,
+        "suspicion": 14,
+        "reply_ru": "«Реликвия потрачена, а раствор забит посторонним шлаком!»",
+        "reply_en": "\"A precious relic spent, yet the solution is cluttered with slag!\"",
+        "news_ru": "КРИТИКА АКАДЕМИИ: Опыт с реликвией в переулке признан недостаточно чистым.",
+        "news_en": "ACADEMY CRITIQUE: The alley relic assay was deemed insufficiently pure."
+      },
+      "refuse": {
+        "rep": -8,
+        "suspicion": 0,
+        "reply_ru": "«Не готовы к экзамену высшей пробы? Зайду в другой раз».",
+        "reply_en": "\"Unready for the highest assay? Perhaps another season.\""
+      }
     }
   ]
 }

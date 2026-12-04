@@ -1,21 +1,25 @@
 class_name ShopManager
 extends RefCounted
-## Manages the Shady Apothecary ("Лавка сомнительного алхимика") gameplay loop:
-## Day/Night cycle, limited shelf bottle stock, live volatile cauldron brewing,
-## occult Seed relic discovery, visitor twists & consequences, evening Gazette,
-## Night Peddler restocking, and victory/defeat conditions.
+## Manages the Shady Apothecary v0.4 ("Лавка сомнительного алхимика") gameplay loop:
+## Day/Night cycle, bottle stock, volatile cauldron, experimental Guild Bounties,
+## meaningful failure fines & Guild Strikes (`0..3` -> `defeat_reputation`),
+## Reputation pay/discount tiers, and 4 permanent Workshop Upgrades.
 
 var day: int = 1
-var phase: String = "day"  # "day" | "night" | "victory" | "defeat_arrest" | "defeat_debt"
+var phase: String = "day"  # "day" | "night" | "victory" | "defeat_arrest" | "defeat_debt" | "defeat_reputation"
 var endless_mode: bool = false
 var gold: int = 35
 var reputation: int = 50
 var suspicion: int = 15
+var strikes: int = 0
+var clean_streak: int = 0
 var pot_instability: int = 0
 var pot_ingredients: Array[String] = []
 var pot_state: MixtureState = MixtureState.new([], 0)
 var test_drops_left: int = 1
 var stock_by_id: Dictionary = {}
+var upgrades_owned: Dictionary = {}
+var daily_bounties: Array = []
 var revealed_occult: Dictionary = {}
 var discovered_recipes: Array = []
 var today_news: Array = []
@@ -32,7 +36,7 @@ var _seen_visitor_ids: Dictionary = {}
 var _shop_cfg: Dictionary = {}
 var _max_props: int = 6
 var _max_steps: int = 5
-var _explode_at: int = 3
+var _base_explode_at: int = 3
 
 
 func configure_new_run(
@@ -49,7 +53,7 @@ func configure_new_run(
 	_shop_cfg = balance_cfg.get("shop", {})
 	_max_props = int(world_cfg.get("max_mixture_properties", 6))
 	_max_steps = int(world_cfg.get("max_pot_steps", 5))
-	_explode_at = int(world_cfg.get("explosion_instability_threshold", 3))
+	_base_explode_at = int(world_cfg.get("explosion_instability_threshold", 3))
 
 	_ingredients_by_id.clear()
 	stock_by_id.clear()
@@ -64,6 +68,9 @@ func configure_new_run(
 	gold = int(_shop_cfg.get("starting_gold", 35))
 	reputation = int(world_cfg.get("starting_reputation", 50))
 	suspicion = int(world_cfg.get("starting_suspicion", 15))
+	strikes = 0
+	clean_streak = 0
+	upgrades_owned.clear()
 	revealed_occult.clear()
 	discovered_recipes.clear()
 	today_news.clear()
@@ -73,6 +80,17 @@ func configure_new_run(
 
 	_clear_pot_internal()
 	_build_day_visitors()
+	_build_daily_bounties()
+
+
+func get_explosion_threshold() -> int:
+	return _base_explode_at + (1 if upgrades_owned.has("upg_coil") else 0)
+
+
+func get_daily_rent() -> int:
+	if upgrades_owned.has("upg_seal"):
+		return int(_shop_cfg.get("upgraded_daily_rent", 7))
+	return int(_shop_cfg.get("daily_rent", 12))
 
 
 func get_current_visitor() -> Dictionary:
@@ -96,7 +114,6 @@ func pour_ingredient(ing_id: String) -> Dictionary:
 	stock_by_id[ing_id] = int(stock_by_id[ing_id]) - 1
 	var ing_meta: Dictionary = _ingredients_by_id[ing_id]
 
-	# Reveal occult secret if an occult specimen is used!
 	var newly_revealed_secret: Dictionary = {}
 	if bool(ing_meta.get("is_occult", false)) and not revealed_occult.has(ing_id):
 		revealed_occult[ing_id] = true
@@ -105,10 +122,9 @@ func pour_ingredient(ing_id: String) -> Dictionary:
 	if pot_ingredients.is_empty():
 		var start_props: Array = ing_meta.get("properties", []).duplicate()
 		if bool(ing_meta.get("is_occult", false)):
-			var solo_p: String = str(
-				_world_def.get("occult_secrets", {}).get(ing_id, {}).get("solo_property", "glow")
+			start_props.append(
+				str(_world_def.get("occult_secrets", {}).get(ing_id, {}).get("solo_property", "glow"))
 			)
-			start_props.append(solo_p)
 		pot_ingredients.append(ing_id)
 		pot_state = MixtureState.from_properties(start_props, 0)
 		pot_instability = maxi(0, int(ing_meta.get("volatile", 0)))
@@ -128,7 +144,6 @@ func pour_ingredient(ing_id: String) -> Dictionary:
 		return _trigger_pot_explosion("overflow")
 
 	var next_state: MixtureState = step_res["state"]
-	# If occult ingredient added without matching trigger, still infuse its solo_property!
 	if bool(ing_meta.get("is_occult", false)) and step_res.get("transitions", []).is_empty():
 		var solo_prop: String = str(
 			_world_def.get("occult_secrets", {}).get(ing_id, {}).get("solo_property", "glow")
@@ -142,7 +157,7 @@ func pour_ingredient(ing_id: String) -> Dictionary:
 		vol_delta += 1
 	pot_instability = maxi(0, pot_instability + vol_delta)
 
-	if pot_instability >= _explode_at:
+	if pot_instability >= get_explosion_threshold():
 		return _trigger_pot_explosion("instability")
 
 	pot_ingredients.append(ing_id)
@@ -157,6 +172,39 @@ func pour_ingredient(ing_id: String) -> Dictionary:
 		"revealed_secret": newly_revealed_secret,
 		"transitions": step_res.get("transitions", []),
 	}
+
+
+func get_matching_guild_bounty() -> Dictionary:
+	for b in daily_bounties:
+		if not bool(b.get("completed", false)) and VisitorResolver.bounty_matches_pot(
+			b, pot_state.properties, pot_ingredients
+		):
+			return b
+	return {}
+
+
+func submit_guild_bounty(bounty_id: String = "") -> Dictionary:
+	var target: Dictionary = {}
+	for b in daily_bounties:
+		if bool(b.get("completed", false)):
+			continue
+		var matches: bool = VisitorResolver.bounty_matches_pot(b, pot_state.properties, pot_ingredients)
+		if (bounty_id.is_empty() or str(b.get("id", "")) == bounty_id) and matches:
+			target = b
+			break
+	if target.is_empty():
+		return {"ok": false, "error": "no_matching_bounty"}
+
+	target["completed"] = true
+	var pay: int = int(target.get("reward_gold", 24))
+	gold += pay
+	reputation = clampi(reputation + 6, 0, 100)
+	suspicion = clampi(suspicion - 4, 0, 100)
+	var gift: String = str(target.get("gift_ingredient", ""))
+	if not gift.is_empty() and stock_by_id.has(gift):
+		stock_by_id[gift] = int(stock_by_id[gift]) + 1
+	_clear_pot_internal()
+	return {"ok": true, "bounty": target, "pay": pay, "gift": gift}
 
 
 func test_occult_with_litmus(ing_id: String) -> Dictionary:
@@ -183,7 +231,9 @@ func serve_current_visitor() -> Dictionary:
 	if pot_ingredients.is_empty():
 		return {"ok": false, "error": "pot_empty"}
 
-	var res: Dictionary = VisitorResolver.evaluate_potion_for_visitor(vis, pot_state.properties)
+	var res: Dictionary = VisitorResolver.evaluate_potion_for_visitor(
+		vis, pot_state.properties, pot_ingredients
+	)
 	_apply_visitor_resolution(vis, res)
 	_clear_pot_internal()
 	_advance_visitor_or_night()
@@ -206,12 +256,32 @@ func buy_night_stock(ing_id: String) -> Dictionary:
 		return {"ok": false, "error": "not_night"}
 	if not _ingredients_by_id.has(ing_id):
 		return {"ok": false, "error": "invalid_ingredient"}
-	var cost: int = int(_ingredients_by_id[ing_id].get("cost", 5))
+	var cost: int = _calc_ingredient_cost(ing_id)
 	if gold < cost:
 		return {"ok": false, "error": "not_enough_gold"}
 	gold -= cost
 	stock_by_id[ing_id] = int(stock_by_id.get(ing_id, 0)) + 1
 	return {"ok": true, "gold": gold, "new_stock": stock_by_id[ing_id]}
+
+
+func buy_upgrade(upgrade_id: String) -> Dictionary:
+	if phase != "night":
+		return {"ok": false, "error": "not_night"}
+	if upgrades_owned.has(upgrade_id):
+		return {"ok": false, "error": "already_owned"}
+	var found: Dictionary = {}
+	for u in _shop_cfg.get("upgrades", []):
+		if str(u.get("id", "")) == upgrade_id:
+			found = u
+			break
+	if found.is_empty():
+		return {"ok": false, "error": "unknown_upgrade"}
+	var cost: int = int(found.get("cost", 25))
+	if gold < cost:
+		return {"ok": false, "error": "not_enough_gold"}
+	gold -= cost
+	upgrades_owned[upgrade_id] = true
+	return {"ok": true, "gold": gold, "upgrade_id": upgrade_id}
 
 
 func bribe_watch() -> Dictionary:
@@ -224,10 +294,20 @@ func bribe_watch() -> Dictionary:
 	return {"ok": true, "gold": gold, "suspicion": suspicion}
 
 
+func clear_guild_strike() -> Dictionary:
+	var cost: int = int(_shop_cfg.get("clear_strike_cost", 20))
+	if gold < cost or strikes <= 0:
+		return {"ok": false, "error": "cannot_clear_strike"}
+	gold -= cost
+	strikes = maxi(0, strikes - 1)
+	reputation = clampi(reputation + 8, 0, 100)
+	return {"ok": true, "gold": gold, "strikes": strikes}
+
+
 func pay_rent_and_start_next_day() -> Dictionary:
 	if phase != "night":
 		return {"ok": false, "error": "not_night"}
-	var rent: int = int(_shop_cfg.get("daily_rent", 12))
+	var rent: int = get_daily_rent()
 	gold -= rent
 	if gold < 0:
 		phase = "defeat_debt"
@@ -240,9 +320,13 @@ func pay_rent_and_start_next_day() -> Dictionary:
 
 	day += 1
 	phase = "day"
+	if reputation <= int(_shop_cfg.get("low_rep_threshold", 25)):
+		suspicion = clampi(suspicion + int(_shop_cfg.get("low_rep_morning_suspicion", 5)), 0, 100)
 	today_news.clear()
+	last_visitor_feedback.clear()
 	_clear_pot_internal()
 	_build_day_visitors()
+	_build_daily_bounties()
 	return {"ok": true, "phase": phase, "day": day}
 
 
@@ -251,8 +335,10 @@ func continue_endless_after_victory() -> void:
 	day += 1
 	phase = "day"
 	today_news.clear()
+	last_visitor_feedback.clear()
 	_clear_pot_internal()
 	_build_day_visitors()
+	_build_daily_bounties()
 
 
 func to_dict() -> Dictionary:
@@ -263,7 +349,11 @@ func to_dict() -> Dictionary:
 		"gold": gold,
 		"reputation": reputation,
 		"suspicion": suspicion,
+		"strikes": strikes,
+		"clean_streak": clean_streak,
 		"stock_by_id": stock_by_id.duplicate(true),
+		"upgrades_owned": upgrades_owned.duplicate(true),
+		"daily_bounties": daily_bounties.duplicate(true),
 		"revealed_occult": revealed_occult.duplicate(true),
 		"discovered_recipes": discovered_recipes.duplicate(true),
 		"today_news": today_news.duplicate(true),
@@ -282,18 +372,30 @@ func restore_from_dict(data: Dictionary) -> void:
 	gold = int(data.get("gold", 35))
 	reputation = int(data.get("reputation", 50))
 	suspicion = int(data.get("suspicion", 15))
+	strikes = int(data.get("strikes", 0))
+	clean_streak = int(data.get("clean_streak", 0))
 	stock_by_id = data.get("stock_by_id", stock_by_id).duplicate(true)
+	upgrades_owned = data.get("upgrades_owned", {}).duplicate(true)
 	revealed_occult = data.get("revealed_occult", {}).duplicate(true)
 	discovered_recipes = data.get("discovered_recipes", []).duplicate(true)
 	today_news = data.get("today_news", []).duplicate(true)
 	chronicle_history = data.get("chronicle_history", []).duplicate(true)
 	_seen_visitor_ids = data.get("seen_visitor_ids", {}).duplicate(true)
 	_build_day_visitors()
+	_build_daily_bounties()
+	if data.has("daily_bounties") and not data.get("daily_bounties", []).is_empty():
+		daily_bounties = data.get("daily_bounties", []).duplicate(true)
 	_visitor_idx = clampi(int(data.get("visitor_idx", 0)), 0, maxi(0, _day_queue.size() - 1))
 
 
+func _scale_positive_suspicion(delta: int) -> int:
+	if delta > 0 and upgrades_owned.has("upg_chimney"):
+		return maxi(1, int(floor(float(delta) * 0.5)))
+	return delta
+
+
 func _trigger_pot_explosion(reason: String) -> Dictionary:
-	var pen: int = int(_shop_cfg.get("explosion_suspicion_penalty", 12))
+	var pen: int = _scale_positive_suspicion(int(_shop_cfg.get("explosion_suspicion_penalty", 14)))
 	suspicion = clampi(suspicion + pen, 0, 100)
 	_clear_pot_internal()
 	if suspicion >= 100:
@@ -302,6 +404,7 @@ func _trigger_pot_explosion(reason: String) -> Dictionary:
 		"ok": true,
 		"exploded": true,
 		"reason": reason,
+		"suspicion_added": pen,
 		"suspicion": suspicion,
 		"phase": phase,
 	}
@@ -325,11 +428,16 @@ func _validate_pour_preconditions(ing_id: String) -> String:
 	return ""
 
 
+func _drops_per_visitor() -> int:
+	var base_d: int = int(_shop_cfg.get("free_test_drops_per_visitor", 1))
+	return base_d + (1 if upgrades_owned.has("upg_litmus") else 0)
+
+
 func _build_day_visitors() -> void:
 	var per_day: int = int(_shop_cfg.get("visitors_per_day", 3))
 	var rng: DeterministicRng = DeterministicRng.new(
 		"%s::day_%d" % [str(_world_def.get("normalized_seed", "48291")), day],
-		str(_world_def.get("generator_version", "3.0.0"))
+		str(_world_def.get("generator_version", "4.0.0"))
 	)
 	var eligible_unseen: Array = []
 	var eligible_any: Array = []
@@ -353,26 +461,79 @@ func _build_day_visitors() -> void:
 			_day_queue.append(cand2)
 
 	_visitor_idx = 0
-	test_drops_left = int(_shop_cfg.get("free_test_drops_per_visitor", 1))
+	test_drops_left = _drops_per_visitor()
+
+
+func _build_daily_bounties() -> void:
+	daily_bounties = VisitorResolver.build_daily_bounties(_world_def, day)
+
+
+func _calc_ingredient_cost(ing_id: String) -> int:
+	var base_cost: int = int(_ingredients_by_id.get(ing_id, {}).get("cost", 4))
+	if reputation >= int(_shop_cfg.get("high_rep_threshold", 75)):
+		return maxi(1, base_cost - 1)
+	return base_cost
 
 
 func _apply_visitor_resolution(vis: Dictionary, res: Dictionary) -> void:
 	var vid: String = str(vis.get("id", ""))
 	_seen_visitor_ids[vid] = true
-	gold += int(res.get("pay", 0))
+
+	var raw_pay: int = int(res.get("pay", 0))
+	var final_pay: int = raw_pay
+	if raw_pay > 0:
+		if reputation >= int(_shop_cfg.get("high_rep_threshold", 75)):
+			final_pay = int(round(float(raw_pay) * float(_shop_cfg.get("high_rep_pay_mult", 1.2))))
+		elif reputation <= int(_shop_cfg.get("low_rep_threshold", 25)):
+			final_pay = int(round(float(raw_pay) * float(_shop_cfg.get("low_rep_pay_mult", 0.75))))
+
+	var base_fine: int = int(res.get("fine", 0))
+	if base_fine > 0 and day > 2:
+		base_fine += (day - 2) * 2
+
+	var confiscated_ing: String = ""
+	if base_fine > 0:
+		if gold >= base_fine:
+			gold -= base_fine
+		else:
+			gold = 0
+			confiscated_ing = _confiscate_one_bottle()
+
+	gold += final_pay
 	reputation = clampi(reputation + int(res.get("rep_delta", 0)), 0, 100)
-	suspicion = clampi(suspicion + int(res.get("suspicion_delta", 0)), 0, 100)
+	var sus_delta: int = _scale_positive_suspicion(int(res.get("suspicion_delta", 0)))
+	suspicion = clampi(suspicion + sus_delta, 0, 100)
+
+	var strike_add: int = int(res.get("strike_delta", 0))
+	var outcome: String = str(res.get("outcome", ""))
+	if strike_add > 0:
+		strikes += strike_add
+		clean_streak = 0
+	elif outcome == "clean" or outcome == "twist":
+		clean_streak += 1
+		if clean_streak >= int(_shop_cfg.get("clean_streak_to_heal_strike", 3)) and strikes > 0:
+			strikes -= 1
+			clean_streak = 0
+	elif outcome == "tainted":
+		clean_streak = 0
 
 	var gift: String = str(res.get("gift_ingredient", ""))
 	if not gift.is_empty() and stock_by_id.has(gift):
 		stock_by_id[gift] = int(stock_by_id[gift]) + 1
 
+	res["pay"] = final_pay
+	res["fine_paid"] = base_fine
+	res["confiscated_ingredient"] = confiscated_ing
+
 	last_visitor_feedback = {
 		"visitor_name_ru": vis.get("name_ru", ""),
 		"visitor_name_en": vis.get("name_en", ""),
 		"portrait": vis.get("portrait", "🧪"),
-		"outcome": res.get("outcome", ""),
-		"pay": res.get("pay", 0),
+		"outcome": outcome,
+		"pay": final_pay,
+		"fine": base_fine,
+		"strike_delta": strike_add,
+		"confiscated_ingredient": confiscated_ing,
 		"gift_ingredient": gift,
 		"reply_ru": res.get("reply_ru", ""),
 		"reply_en": res.get("reply_en", ""),
@@ -386,12 +547,24 @@ func _apply_visitor_resolution(vis: Dictionary, res: Dictionary) -> void:
 		chronicle_history.append(item)
 
 
+func _confiscate_one_bottle() -> String:
+	for k in stock_by_id.keys():
+		if int(stock_by_id[k]) > 0:
+			stock_by_id[k] = int(stock_by_id[k]) - 1
+			return str(k)
+	return ""
+
+
 func _advance_visitor_or_night() -> void:
 	if suspicion >= 100:
 		phase = "defeat_arrest"
 		return
+	var max_st: int = int(_shop_cfg.get("max_strikes", 3))
+	if strikes >= max_st or reputation <= 0:
+		phase = "defeat_reputation"
+		return
 	_visitor_idx += 1
-	test_drops_left = int(_shop_cfg.get("free_test_drops_per_visitor", 1))
+	test_drops_left = _drops_per_visitor()
 	if _visitor_idx >= _day_queue.size():
 		phase = "night"
 

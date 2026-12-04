@@ -3,7 +3,7 @@ extends RefCounted
 ## Atomic JSON local persistence with checksum validation, campaign puzzle progress,
 ## v1->v2 compatibility, and automatic backup recovery.
 
-const CURRENT_SAVE_VERSION: int = 3
+const CURRENT_SAVE_VERSION: int = 4
 
 
 static func compute_payload_checksum(world_block: Dictionary, progress_block: Dictionary) -> String:

@@ -10,12 +10,64 @@
   "shop": {
     "starting_gold": 35,
     "daily_rent": 12,
+    "upgraded_daily_rent": 7,
     "visitors_per_day": 3,
+    "guild_bounties_per_day": 2,
     "campaign_days": 7,
-    "explosion_suspicion_penalty": 12,
+    "explosion_suspicion_penalty": 14,
+    "wrong_potion_fine": 10,
+    "constraint_violation_fine": 14,
+    "wrong_rep_penalty": -18,
+    "wrong_suspicion_penalty": 16,
+    "max_strikes": 3,
+    "clear_strike_cost": 20,
+    "clean_streak_to_heal_strike": 3,
+    "high_rep_threshold": 75,
+    "high_rep_pay_mult": 1.2,
+    "low_rep_threshold": 25,
+    "low_rep_pay_mult": 0.75,
+    "low_rep_morning_suspicion": 5,
     "bribe_cost": 18,
     "bribe_suspicion_reduction": 22,
-    "free_test_drops_per_visitor": 1
+    "free_test_drops_per_visitor": 1,
+    "upgrades": [
+      {
+        "id": "upg_coil",
+        "icon": "🔩",
+        "cost": 26,
+        "name_ru": "Медный змеевик",
+        "name_en": "Copper Cooling Coil",
+        "desc_ru": "Порог взрыва котла повышен с 3 ⚡ до 4 ⚡.",
+        "desc_en": "Raises cauldron explosion threshold from 3 ⚡ to 4 ⚡."
+      },
+      {
+        "id": "upg_chimney",
+        "icon": "🧱",
+        "cost": 24,
+        "name_ru": "Угольный фильтр трубы",
+        "name_en": "Charcoal Flue Filter",
+        "desc_ru": "Вдвое снижает рост Подозрения Дозора от взрывов и побочек.",
+        "desc_en": "Halves Watch Suspicion gained from explosions & tainted brews."
+      },
+      {
+        "id": "upg_litmus",
+        "icon": "🔮",
+        "cost": 20,
+        "name_ru": "Вечный лакмус",
+        "name_en": "Eternal Litmus Crystal",
+        "desc_ru": "Даёт 2 бесплатные лакмусовые пробы на каждого гостя.",
+        "desc_en": "Grants 2 free Litmus test drops per visitor instead of 1."
+      },
+      {
+        "id": "upg_seal",
+        "icon": "📜",
+        "cost": 28,
+        "name_ru": "Цеховая грамота",
+        "name_en": "Guild Charter Seal",
+        "desc_ru": "Снижает вечернюю аренду лавки с 12 🪙 до 7 🪙.",
+        "desc_en": "Lowers nightly shop rent from 12 🪙 down to 7 🪙."
+      }
+    ]
   },
   "solver": {
     "default_max_depth": 4,

@@ -593,14 +593,107 @@ export class SeedGenerator {
   }
 }
 
+const OCCULT_IDS = ["basilisk_tear", "mandrake_root", "phoenix_ash", "star_resin"];
+
 export class VisitorResolver {
   static hasAll(haystack, needles) {
     if (!needles || needles.length === 0) return false;
     return needles.every((n) => haystack.includes(n));
   }
 
-  static evaluatePotionForVisitor(visitor, potionProperties) {
+  static checkHardConstraints(visitor, potIngredients = []) {
+    if (!potIngredients || potIngredients.length === 0) return null;
+
+    const banned = visitor.banned_ingredients || [];
+    for (const bid of banned) {
+      if (potIngredients.includes(String(bid))) {
+        return {
+          outcome: "wrong",
+          violation: "banned_ingredient",
+          pay: 0,
+          fine: 14,
+          strike_delta: 1,
+          rep_delta: -22,
+          suspicion_delta: 22,
+          gift_ingredient: "",
+          reply_ru:
+            "«Кхе-кхе!! Запрещённый ингредиент! У меня приступ — взыщу с тебя крупный штраф через Цех и Дозор!»",
+          reply_en:
+            '"Gasp!! A banned ingredient! You triggered a fit — paying a heavy Guild & Watch fine!"',
+          news_ru:
+            "АПТЕКАРСКИЙ СКАНДАЛ: Клиент пострадал от запрещённого компонента в Вересковом переулке!",
+          news_en:
+            "APOTHECARY SCANDAL: A patron suffered a reaction to a banned reagent in Heather Alley!",
+          tainted_by: [],
+        };
+      }
+    }
+
+    const maxSteps = Number(visitor.max_steps || 0);
+    if (maxSteps > 0 && potIngredients.length > maxSteps) {
+      return {
+        outcome: "wrong",
+        violation: "step_limit",
+        pay: 0,
+        fine: 12,
+        strike_delta: 1,
+        rep_delta: -18,
+        suspicion_delta: 14,
+        gift_ingredient: "",
+        reply_ru: `«Слишком долго возился (${potIngredients.length} шаг. вместо ≤${maxSteps})! Смесь выдохлась — плати неустойку!»`,
+        reply_en: `"Too slow (${potIngredients.length} steps instead of ≤${maxSteps})! Order ruined — pay the penalty!"`,
+        news_ru:
+          "СОРВАННЫЙ СРОЧНЫЙ ЗАКАЗ: В переулке провалили экстренную варку из-за медлительности.",
+        news_en: "BOTCHED RUSH ORDER: An urgent commission failed due to sluggish over-brewing.",
+        tainted_by: [],
+      };
+    }
+
+    if (visitor.requires_occult) {
+      const usedOcc = potIngredients.some((iid) => OCCULT_IDS.includes(String(iid)));
+      if (!usedOcc) {
+        return {
+          outcome: "wrong",
+          violation: "missing_occult",
+          pay: 0,
+          fine: 12,
+          strike_delta: 1,
+          rep_delta: -16,
+          suspicion_delta: 12,
+          gift_ingredient: "",
+          reply_ru:
+            "«В этом вареве нет ни крупицы подлинной Тайной реликвии! Дешёвая подделка — штраф!»",
+          reply_en:
+            '"Not a trace of a true Occult Seed Relic in this phial! Cheap forgery — fined!"',
+          news_ru:
+            "ОБМАН КОЛЛЕКЦИОНЕРА: Лавку уличили в попытке сбыть обычный отвар под видом реликвии.",
+          news_en:
+            "COLLECTOR DECEIVED: The alley shop tried passing mundane brew without a Seed Relic.",
+          tainted_by: [],
+        };
+      }
+    }
+
+    return null;
+  }
+
+  static matchCoreWanted(visitor, props) {
+    const wanted = StateCanonicalizer.canonicalize(visitor.wanted || []);
+    if (VisitorResolver.hasAll(props, wanted)) return wanted;
+    const altWanted = StateCanonicalizer.canonicalize(visitor.alt_wanted || []);
+    if (altWanted.length > 0 && VisitorResolver.hasAll(props, altWanted)) return altWanted;
+    const anyList = StateCanonicalizer.canonicalize(visitor.alt_wanted_any || []);
+    for (const cand of anyList) {
+      if (props.includes(cand)) return [cand];
+    }
+    return [];
+  }
+
+  static evaluatePotionForVisitor(visitor, potionProperties, potIngredients = []) {
     const props = StateCanonicalizer.canonicalize(potionProperties);
+    const hardErr = VisitorResolver.checkHardConstraints(visitor, potIngredients);
+    if (hardErr) return hardErr;
+
     const twist = visitor.twist || {};
     const twistReq = StateCanonicalizer.canonicalize(twist.required || []);
     const taboo = StateCanonicalizer.canonicalize(visitor.taboo || []);
@@ -610,8 +703,11 @@ export class VisitorResolver {
       if (twistTabooHit.length === 0) {
         return {
           outcome: "twist",
+          violation: "",
           pay: Number(twist.pay ?? visitor.base_pay ?? 25),
-          rep_delta: Number(twist.rep ?? 10),
+          fine: 0,
+          strike_delta: 0,
+          rep_delta: Number(twist.rep ?? 12),
           suspicion_delta: Number(twist.suspicion ?? -10),
           gift_ingredient: String(twist.gift_ingredient || ""),
           reply_ru: String(twist.reply_ru || ""),
@@ -623,33 +719,48 @@ export class VisitorResolver {
       }
     }
 
-    const wanted = StateCanonicalizer.canonicalize(visitor.wanted || []);
-    const altWanted = StateCanonicalizer.canonicalize(visitor.alt_wanted || []);
-    const coreSatisfied =
-      VisitorResolver.hasAll(props, wanted) ||
-      (altWanted.length > 0 && VisitorResolver.hasAll(props, altWanted));
-
-    if (!coreSatisfied) {
+    const matchedCore = VisitorResolver.matchCoreWanted(visitor, props);
+    if (matchedCore.length === 0) {
       return {
         outcome: "wrong",
+        violation: "missing_effect",
         pay: 0,
-        rep_delta: -10,
-        suspicion_delta: 4,
+        fine: 10,
+        strike_delta: 1,
+        rep_delta: -18,
+        suspicion_delta: 16,
         gift_ingredient: "",
-        reply_ru: "«Ты что мне суёшь?! Это вообще не то, о чём я просил! Ни гроша не получишь!»",
-        reply_en: '"What swill is this?! It does nothing I asked for! Not a copper for you!"',
-        news_ru: "",
-        news_en: "",
+        reply_ru:
+          "«Ты что мне суёшь?! Это вообще не то, о чём я просил! Плати неустойку за испорченный заказ!»",
+        reply_en:
+          '"What swill is this?! Nothing like what I asked for! Pay a fine for wasting my time!"',
+        news_ru:
+          "ЖАЛОБА В ЦЕХ: Клиент устроил скандал в Вересковом переулке из-за негодного зелья!",
+        news_en:
+          "GUILD COMPLAINT: An angry customer raised an uproar in Heather Alley over a botched brew!",
         tainted_by: [],
       };
     }
 
     const triggeredTaboos = taboo.filter((tb) => props.includes(tb));
+    if (visitor.max_extra_properties !== undefined) {
+      const maxEx = Number(visitor.max_extra_properties);
+      const extras = props.filter((p) => !matchedCore.includes(p));
+      if (extras.length > maxEx) {
+        for (const ex of extras) {
+          if (!triggeredTaboos.includes(ex)) triggeredTaboos.push(ex);
+        }
+      }
+    }
+
     if (triggeredTaboos.length === 0) {
       const cleanCfg = visitor.clean || {};
       return {
         outcome: "clean",
+        violation: "",
         pay: Number(cleanCfg.pay ?? visitor.base_pay ?? 25),
+        fine: 0,
+        strike_delta: 0,
         rep_delta: Number(cleanCfg.rep ?? 8),
         suspicion_delta: Number(cleanCfg.suspicion ?? 0),
         gift_ingredient: String(cleanCfg.gift_ingredient || ""),
@@ -662,11 +773,15 @@ export class VisitorResolver {
     }
 
     const taintCfg = visitor.tainted || {};
+    const lethalTaint = triggeredTaboos.includes("poison");
     return {
       outcome: "tainted",
-      pay: Number(taintCfg.pay ?? 8),
-      rep_delta: Number(taintCfg.rep ?? -10),
-      suspicion_delta: Number(taintCfg.suspicion ?? 12),
+      violation: "impurity",
+      pay: Number(taintCfg.pay ?? 6),
+      fine: lethalTaint ? 6 : 0,
+      strike_delta: lethalTaint ? 1 : 0,
+      rep_delta: Number(taintCfg.rep ?? -12),
+      suspicion_delta: Number(taintCfg.suspicion ?? 14),
       gift_ingredient: "",
       reply_ru: String(taintCfg.reply_ru || ""),
       reply_en: String(taintCfg.reply_en || ""),
@@ -680,8 +795,11 @@ export class VisitorResolver {
     const refCfg = visitor.refuse || {};
     return {
       outcome: "refuse",
+      violation: "",
       pay: 0,
-      rep_delta: Number(refCfg.rep ?? -2),
+      fine: 0,
+      strike_delta: 0,
+      rep_delta: Number(refCfg.rep ?? -3),
       suspicion_delta: Number(refCfg.suspicion ?? 0),
       gift_ingredient: "",
       reply_ru: String(refCfg.reply_ru || "«Ладно, найду другого алхимика…»"),
@@ -692,12 +810,177 @@ export class VisitorResolver {
     };
   }
 
+  static describeTaskChips(visitor, ingredientsById, locale = "ru") {
+    const chips = [];
+    if (visitor.max_steps) {
+      chips.push(
+        locale === "ru"
+          ? `⏱ Спринт: ≤${visitor.max_steps} склянок`
+          : `⏱ Sprint: ≤${visitor.max_steps} bottles`
+      );
+    }
+    if (visitor.max_extra_properties !== undefined) {
+      chips.push(
+        locale === "ru"
+          ? `💎 Эталон: ≤${visitor.max_extra_properties} прим.`
+          : `💎 Pure: ≤${visitor.max_extra_properties} extra`
+      );
+    }
+    if (visitor.requires_occult) {
+      chips.push(locale === "ru" ? "🔮 Нужна Реликвия Seed" : "🔮 Uses Seed Relic");
+    }
+    if (Array.isArray(visitor.banned_ingredients) && visitor.banned_ingredients.length > 0) {
+      const names = visitor.banned_ingredients.map(
+        (id) => ingredientsById[id]?.[`name_${locale}`] || ingredientsById[id]?.name_ru || id
+      );
+      chips.push(
+        locale === "ru" ? `🚫 Запрет: ${names.join(", ")}` : `🚫 Banned: ${names.join(", ")}`
+      );
+    }
+    return chips;
+  }
+
+  static buildDailyBounties(worldDef, day) {
+    const pool = [
+      {
+        id: "bty_pure_mist",
+        title_ru: "Эталон: чистый Густой туман (0 примесей, ≤2 шага)",
+        title_en: "Standard: Pure Dense Mist (0 extras, ≤2 steps)",
+        hint_ru: "Вода → затем Уголь саламандры",
+        hint_en: "Spring Water -> then Salamander Coal",
+        wanted: ["mist"],
+        max_extra: 0,
+        max_steps: 2,
+        banned: [],
+        requires_occult: false,
+        reward_gold: 20,
+        gift_ingredient: "",
+      },
+      {
+        id: "bty_pure_corrosion",
+        title_ru: "Эталон: чистая Коррозия за 2 шага (0 примесей)",
+        title_en: "Standard: Pure Corrosion in 2 steps (0 extras)",
+        hint_ru: "Купорос + Железная окалина",
+        hint_en: "Vitriol + Iron Scale",
+        wanted: ["corrosion"],
+        max_extra: 0,
+        max_steps: 2,
+        banned: [],
+        requires_occult: false,
+        reward_gold: 22,
+        gift_ingredient: "",
+      },
+      {
+        id: "bty_fast_amnesia",
+        title_ru: "Спринт: чистое Забвение (≤2 шага)",
+        title_en: "Sprint: Pure Oblivion (≤2 steps)",
+        hint_ru: "Виноградный спирт + Сон-трава",
+        hint_en: "Grape Spirit + Dreamleaf",
+        wanted: ["amnesia"],
+        max_extra: 0,
+        max_steps: 2,
+        banned: [],
+        requires_occult: false,
+        reward_gold: 22,
+        gift_ingredient: "",
+      },
+      {
+        id: "bty_safe_lethargy",
+        title_ru: "Нейтрализация: Мнимая смерть без Яда (0 примесей)",
+        title_en: "Neutralize: Pure Feigned Death (0 extras)",
+        hint_ru: "Бледная поганка + Сон-трава",
+        hint_en: "Pale Toadstool + Dreamleaf",
+        wanted: ["lethargy"],
+        max_extra: 0,
+        max_steps: 2,
+        banned: [],
+        requires_occult: false,
+        reward_gold: 26,
+        gift_ingredient: "dreamleaf",
+      },
+      {
+        id: "bty_no_vitriol_acid",
+        title_ru: "Обходной синтез: Кислота + Кристалл БЕЗ Купороса и Дыма",
+        title_en: "Bypass: Acid + Crystal WITHOUT Vitriol or Smoke",
+        hint_ru: "Вода + Чёрная сера + Морозная соль",
+        hint_en: "Water + Black Sulfur + Frost Salt",
+        wanted: ["acid", "crystal"],
+        max_extra: 2,
+        max_steps: 4,
+        banned: ["vitriol"],
+        requires_occult: false,
+        reward_gold: 28,
+        gift_ingredient: "frost_salt",
+      },
+      {
+        id: "bty_clean_veil",
+        title_ru: "Высший синтез: Незримость без Свечения и Дыма",
+        title_en: "High Synthesis: Invisibility without Glow/Smoke",
+        hint_ru: "Туман + Светлячки + Морозная соль (или Реликвия Seed)",
+        hint_en: "Mist + Firefly + Frost Salt (or Seed Relic)",
+        wanted: ["veil"],
+        max_extra: 2,
+        max_steps: 4,
+        banned: [],
+        requires_occult: false,
+        reward_gold: 30,
+        gift_ingredient: "firefly_dust",
+      },
+      {
+        id: "bty_relic_transmute",
+        title_ru: "Опыт с Реликвией Seed: любой эликсир III ранга",
+        title_en: "Seed Relic Assay: any Tier-3 elixir via Relic",
+        hint_ru: "Соедини открытую Тайную реликвию с её основой",
+        hint_en: "Combine a discovered Seed Relic with its trigger base",
+        wanted_any: ["veil", "truth", "gold_sheen", "lethargy"],
+        max_extra: 2,
+        max_steps: 3,
+        banned: [],
+        requires_occult: true,
+        reward_gold: 34,
+        gift_ingredient: "mandrake_root",
+      },
+    ];
+    const rng = new DeterministicRng(
+      `${worldDef.normalized_seed}::bounty_${day}`,
+      worldDef.generator_version || "4.0.0"
+    );
+    const shuf = rng.shuffleCopy(pool);
+    return [
+      { ...shuf[0], completed: false },
+      { ...shuf[1], completed: false },
+    ];
+  }
+
+  static bountyMatchesPot(bounty, potProps, potIngredients) {
+    if (!potIngredients || potIngredients.length === 0) return false;
+    if (potProps.includes("smoke") || potProps.includes("poison")) return false;
+    if (potIngredients.length > Number(bounty.max_steps || 5)) return false;
+    for (const bid of bounty.banned || []) {
+      if (potIngredients.includes(bid)) return false;
+    }
+    if (bounty.requires_occult && !potIngredients.some((id) => OCCULT_IDS.includes(id))) {
+      return false;
+    }
+    let matchedCnt = 0;
+    if (Array.isArray(bounty.wanted) && bounty.wanted.length > 0) {
+      if (!bounty.wanted.every((w) => potProps.includes(w))) return false;
+      matchedCnt = bounty.wanted.length;
+    } else if (Array.isArray(bounty.wanted_any) && bounty.wanted_any.length > 0) {
+      if (!bounty.wanted_any.some((w) => potProps.includes(w))) return false;
+      matchedCnt = 1;
+    } else {
+      return false;
+    }
+    return potProps.length - matchedCnt <= Number(bounty.max_extra ?? 5);
+  }
+
   static describePotionSensory(potionProperties, propertiesById, locale = "ru") {
     const props = StateCanonicalizer.canonicalize(potionProperties);
     if (props.length === 0) {
       return locale === "ru"
-        ? "Котёл пуст и ждёт первой склянки."
-        : "The cauldron stands empty, waiting for a phial.";
+        ? "Котёл пуст — нажми на склянку на полке."
+        : "Cauldron empty — tap a bottle on the shelf.";
     }
     const sorted = props.slice().sort((a, b) => {
       const ta = Number(propertiesById[a]?.tier || 0);
@@ -711,21 +994,21 @@ export class VisitorResolver {
 
     const warnings = [];
     if (props.includes("glow") && lead !== "glow") {
-      warnings.push(locale === "ru" ? "ярко светится в темноте" : "glows brightly in the dark");
+      warnings.push(locale === "ru" ? "светится" : "glows");
     }
     if (props.includes("smoke") && lead !== "smoke") {
-      warnings.push(locale === "ru" ? "клубится едким дымом" : "vents acrid smoke");
+      warnings.push(locale === "ru" ? "дымит" : "smokes");
     }
     if (props.includes("poison") && lead !== "poison") {
-      warnings.push(locale === "ru" ? "таит смертельный яд" : "conceals deadly poison");
+      warnings.push(locale === "ru" ? "таит яд" : "hides poison");
     }
     if (props.includes("acid") && lead !== "acid") {
-      warnings.push(locale === "ru" ? "обжигает кислотой" : "burns with caustic acid");
+      warnings.push(locale === "ru" ? "жжётся кислотой" : "burns with acid");
     }
     if (warnings.length === 0) return leadDesc;
     return locale === "ru"
-      ? `${leadDesc} Побочный след: ${warnings.join(", ")}.`
-      : `${leadDesc} Side note: ${warnings.join(", ")}.`;
+      ? `${leadDesc} Примесь: ${warnings.join(", ")}.`
+      : `${leadDesc} Trace: ${warnings.join(", ")}.`;
   }
 }
 
@@ -734,16 +1017,20 @@ export class ShopEngine {
     this.catalogs = catalogs;
     this.world = null;
     this.day = 1;
-    this.phase = "day"; // "day" | "night" | "victory" | "defeat_arrest" | "defeat_debt"
+    this.phase = "day"; // "day" | "night" | "victory" | "defeat_arrest" | "defeat_debt" | "defeat_reputation"
     this.endlessMode = false;
     this.gold = 35;
     this.reputation = 50;
     this.suspicion = 15;
+    this.strikes = 0;
+    this.cleanStreak = 0;
     this.potInstability = 0;
     this.potIngredients = [];
     this.potState = new MixtureState([], 0);
     this.testDropsLeft = 1;
     this.stockById = {};
+    this.upgradesOwned = {};
+    this.dailyBounties = [];
     this.revealedOccult = {};
     this.discoveredRecipes = [];
     this.todayNews = [];
@@ -759,7 +1046,7 @@ export class ShopEngine {
     const shopCfg = this.catalogs.balance?.shop || {};
     this.world = SeedGenerator.generateWorld(
       seedInput,
-      wc.generator_version || "3.0.0",
+      wc.generator_version || "4.0.0",
       this.catalogs.propertiesList,
       this.catalogs.ingredientsList,
       wc
@@ -770,10 +1057,13 @@ export class ShopEngine {
     this.gold = Number(shopCfg.starting_gold ?? 35);
     this.reputation = Number(wc.starting_reputation ?? 50);
     this.suspicion = Number(wc.starting_suspicion ?? 15);
+    this.strikes = 0;
+    this.cleanStreak = 0;
     this.stockById = {};
     for (const ing of this.catalogs.ingredientsList) {
       this.stockById[ing.id] = Number(ing.starting_stock ?? 2);
     }
+    this.upgradesOwned = {};
     this.revealedOccult = {};
     this.discoveredRecipes = [];
     this.todayNews = [];
@@ -782,7 +1072,25 @@ export class ShopEngine {
     this._seenVisitorIds = {};
     this._clearPot();
     this._buildDayVisitors();
+    this.dailyBounties = VisitorResolver.buildDailyBounties(this.world, this.day);
     return this.world;
+  }
+
+  getExplosionThreshold() {
+    const base = Number(this.catalogs.worldConfig?.explosion_instability_threshold || 3);
+    return base + (this.upgradesOwned.upg_coil ? 1 : 0);
+  }
+
+  getDailyRent() {
+    const shopCfg = this.catalogs.balance?.shop || {};
+    if (this.upgradesOwned.upg_seal) return Number(shopCfg.upgraded_daily_rent || 7);
+    return Number(shopCfg.daily_rent || 12);
+  }
+
+  getIngredientBuyCost(ingId) {
+    const baseCost = Number(this.catalogs.ingredientsById[ingId]?.cost || 4);
+    const highRep = Number(this.catalogs.balance?.shop?.high_rep_threshold || 75);
+    return this.reputation >= highRep ? Math.max(1, baseCost - 1) : baseCost;
   }
 
   getCurrentVisitor() {
@@ -858,8 +1166,7 @@ export class ShopEngine {
     }
     this.potInstability = Math.max(0, this.potInstability + volDelta);
 
-    const explodeAt = Number(this.catalogs.worldConfig?.explosion_instability_threshold || 3);
-    if (this.potInstability >= explodeAt) {
+    if (this.potInstability >= this.getExplosionThreshold()) {
       return this._triggerExplosion("instability");
     }
 
@@ -875,6 +1182,40 @@ export class ShopEngine {
       revealed_secret: newlyRevealedSecret,
       transitions: stepRes.transitions,
     };
+  }
+
+  getMatchingGuildBounty() {
+    for (const b of this.dailyBounties) {
+      if (
+        !b.completed &&
+        VisitorResolver.bountyMatchesPot(b, this.potState.properties, this.potIngredients)
+      ) {
+        return b;
+      }
+    }
+    return null;
+  }
+
+  submitGuildBounty(bountyId = "") {
+    const target = this.dailyBounties.find(
+      (b) =>
+        !b.completed &&
+        (!bountyId || b.id === bountyId) &&
+        VisitorResolver.bountyMatchesPot(b, this.potState.properties, this.potIngredients)
+    );
+    if (!target) return { ok: false, error: "no_matching_bounty" };
+
+    target.completed = true;
+    const pay = Number(target.reward_gold || 24);
+    this.gold += pay;
+    this.reputation = Math.max(0, Math.min(100, this.reputation + 6));
+    this.suspicion = Math.max(0, Math.min(100, this.suspicion - 4));
+    const gift = String(target.gift_ingredient || "");
+    if (gift && this.stockById[gift] !== undefined) {
+      this.stockById[gift] += 1;
+    }
+    this._clearPot();
+    return { ok: true, bounty: target, pay, gift };
   }
 
   testOccultWithLitmus(ingId) {
@@ -895,7 +1236,11 @@ export class ShopEngine {
     if (!vis) return { ok: false, error: "no_active_visitor" };
     if (this.potIngredients.length === 0) return { ok: false, error: "pot_empty" };
 
-    const res = VisitorResolver.evaluatePotionForVisitor(vis, this.potState.properties);
+    const res = VisitorResolver.evaluatePotionForVisitor(
+      vis,
+      this.potState.properties,
+      this.potIngredients
+    );
     this._applyVisitorResolution(vis, res);
     this._clearPot();
     this._advanceVisitorOrNight();
@@ -916,11 +1261,24 @@ export class ShopEngine {
     if (this.phase !== "night") return { ok: false, error: "not_night" };
     const meta = this.catalogs.ingredientsById[ingId];
     if (!meta) return { ok: false, error: "invalid_ingredient" };
-    const cost = Number(meta.cost || 4);
+    const cost = this.getIngredientBuyCost(ingId);
     if (this.gold < cost) return { ok: false, error: "not_enough_gold" };
     this.gold -= cost;
     this.stockById[ingId] = (this.stockById[ingId] || 0) + 1;
     return { ok: true, gold: this.gold, new_stock: this.stockById[ingId] };
+  }
+
+  buyUpgrade(upgradeId) {
+    if (this.phase !== "night") return { ok: false, error: "not_night" };
+    if (this.upgradesOwned[upgradeId]) return { ok: false, error: "already_owned" };
+    const upgs = this.catalogs.balance?.shop?.upgrades || [];
+    const found = upgs.find((u) => u.id === upgradeId);
+    if (!found) return { ok: false, error: "unknown_upgrade" };
+    const cost = Number(found.cost || 25);
+    if (this.gold < cost) return { ok: false, error: "not_enough_gold" };
+    this.gold -= cost;
+    this.upgradesOwned[upgradeId] = true;
+    return { ok: true, gold: this.gold, upgradeId };
   }
 
   bribeWatch() {
@@ -933,10 +1291,19 @@ export class ShopEngine {
     return { ok: true, gold: this.gold, suspicion: this.suspicion };
   }
 
+  clearGuildStrike() {
+    const cost = Number(this.catalogs.balance?.shop?.clear_strike_cost || 20);
+    if (this.gold < cost || this.strikes <= 0) return { ok: false, error: "cannot_clear_strike" };
+    this.gold -= cost;
+    this.strikes = Math.max(0, this.strikes - 1);
+    this.reputation = Math.max(0, Math.min(100, this.reputation + 8));
+    return { ok: true, gold: this.gold, strikes: this.strikes };
+  }
+
   payRentAndStartNextDay() {
     if (this.phase !== "night") return { ok: false, error: "not_night" };
     const shopCfg = this.catalogs.balance?.shop || {};
-    const rent = Number(shopCfg.daily_rent || 12);
+    const rent = this.getDailyRent();
     this.gold -= rent;
     if (this.gold < 0) {
       this.phase = "defeat_debt";
@@ -949,10 +1316,17 @@ export class ShopEngine {
     }
     this.day += 1;
     this.phase = "day";
+    if (this.reputation <= Number(shopCfg.low_rep_threshold || 25)) {
+      this.suspicion = Math.max(
+        0,
+        Math.min(100, this.suspicion + Number(shopCfg.low_rep_morning_suspicion || 5))
+      );
+    }
     this.todayNews = [];
     this.lastVisitorFeedback = null;
     this._clearPot();
     this._buildDayVisitors();
+    this.dailyBounties = VisitorResolver.buildDailyBounties(this.world, this.day);
     return { ok: true, phase: this.phase, day: this.day };
   }
 
@@ -964,11 +1338,12 @@ export class ShopEngine {
     this.lastVisitorFeedback = null;
     this._clearPot();
     this._buildDayVisitors();
+    this.dailyBounties = VisitorResolver.buildDailyBounties(this.world, this.day);
   }
 
   serialize() {
     return {
-      save_version: 3,
+      save_version: 4,
       seed: this.world?.seed || "48291",
       day: this.day,
       phase: this.phase,
@@ -976,7 +1351,11 @@ export class ShopEngine {
       gold: this.gold,
       reputation: this.reputation,
       suspicion: this.suspicion,
+      strikes: this.strikes,
+      cleanStreak: this.cleanStreak,
       stockById: { ...this.stockById },
+      upgradesOwned: { ...this.upgradesOwned },
+      dailyBounties: this.dailyBounties.map((b) => ({ ...b })),
       revealedOccult: { ...this.revealedOccult },
       discoveredRecipes: this.discoveredRecipes.slice(),
       todayNews: this.todayNews.slice(),
@@ -988,7 +1367,7 @@ export class ShopEngine {
   }
 
   restore(data) {
-    if (!data || data.save_version !== 3) return false;
+    if (!data || (data.save_version !== 3 && data.save_version !== 4)) return false;
     this.startNewRun(data.seed || "48291");
     this.day = Number(data.day || 1);
     this.phase = String(data.phase || "day");
@@ -996,7 +1375,10 @@ export class ShopEngine {
     this.gold = Number(data.gold ?? 35);
     this.reputation = Number(data.reputation ?? 50);
     this.suspicion = Number(data.suspicion ?? 15);
+    this.strikes = Number(data.strikes ?? 0);
+    this.cleanStreak = Number(data.cleanStreak ?? 0);
     this.stockById = { ...this.stockById, ...(data.stockById || {}) };
+    this.upgradesOwned = { ...(data.upgradesOwned || {}) };
     this.revealedOccult = { ...(data.revealedOccult || {}) };
     this.discoveredRecipes = Array.isArray(data.discoveredRecipes) ? data.discoveredRecipes : [];
     this.todayNews = Array.isArray(data.todayNews) ? data.todayNews : [];
@@ -1004,11 +1386,21 @@ export class ShopEngine {
     this._seenVisitorIds = { ...(data.seenVisitorIds || {}) };
     this.lastVisitorFeedback = data.lastVisitorFeedback || null;
     this._buildDayVisitors();
+    this.dailyBounties = Array.isArray(data.dailyBounties)
+      ? data.dailyBounties
+      : VisitorResolver.buildDailyBounties(this.world, this.day);
     this._visitorIdx = Math.max(
       0,
       Math.min(Number(data.visitorIdx || 0), Math.max(0, this._dayQueue.length - 1))
     );
     return true;
+  }
+
+  _scalePositiveSuspicion(delta) {
+    if (delta > 0 && this.upgradesOwned.upg_chimney) {
+      return Math.max(1, Math.floor(delta * 0.5));
+    }
+    return delta;
   }
 
   _clearPot() {
@@ -1018,7 +1410,8 @@ export class ShopEngine {
   }
 
   _triggerExplosion(reason) {
-    const pen = Number(this.catalogs.balance?.shop?.explosion_suspicion_penalty || 12);
+    const rawPen = Number(this.catalogs.balance?.shop?.explosion_suspicion_penalty || 14);
+    const pen = this._scalePositiveSuspicion(rawPen);
     this.suspicion = Math.max(0, Math.min(100, this.suspicion + pen));
     this._clearPot();
     if (this.suspicion >= 100) {
@@ -1028,9 +1421,15 @@ export class ShopEngine {
       ok: true,
       exploded: true,
       reason,
+      suspicion_added: pen,
       suspicion: this.suspicion,
       phase: this.phase,
     };
+  }
+
+  _dropsPerVisitor() {
+    const base = Number(this.catalogs.balance?.shop?.free_test_drops_per_visitor ?? 1);
+    return base + (this.upgradesOwned.upg_litmus ? 1 : 0);
   }
 
   _buildDayVisitors() {
@@ -1059,28 +1458,89 @@ export class ShopEngine {
       if (!this._dayQueue.includes(c2)) this._dayQueue.push(c2);
     }
     this._visitorIdx = 0;
-    this.testDropsLeft = Number(this.catalogs.balance?.shop?.free_test_drops_per_visitor ?? 1);
+    this.testDropsLeft = this._dropsPerVisitor();
+  }
+
+  _confiscateOneBottle() {
+    for (const k of Object.keys(this.stockById)) {
+      if (this.stockById[k] > 0) {
+        this.stockById[k] -= 1;
+        return k;
+      }
+    }
+    return "";
   }
 
   _applyVisitorResolution(vis, res) {
     this._seenVisitorIds[vis.id] = true;
-    this.gold += Number(res.pay || 0);
+    const shopCfg = this.catalogs.balance?.shop || {};
+
+    let finalPay = Number(res.pay || 0);
+    if (finalPay > 0) {
+      if (this.reputation >= Number(shopCfg.high_rep_threshold || 75)) {
+        finalPay = Math.round(finalPay * Number(shopCfg.high_rep_pay_mult || 1.2));
+      } else if (this.reputation <= Number(shopCfg.low_rep_threshold || 25)) {
+        finalPay = Math.round(finalPay * Number(shopCfg.low_rep_pay_mult || 0.75));
+      }
+    }
+
+    let baseFine = Number(res.fine || 0);
+    if (baseFine > 0 && this.day > 2) {
+      baseFine += (this.day - 2) * 2;
+    }
+    let confiscatedIng = "";
+    if (baseFine > 0) {
+      if (this.gold >= baseFine) {
+        this.gold -= baseFine;
+      } else {
+        this.gold = 0;
+        confiscatedIng = this._confiscateOneBottle();
+      }
+    }
+
+    this.gold += finalPay;
     this.reputation = Math.max(0, Math.min(100, this.reputation + Number(res.rep_delta || 0)));
-    this.suspicion = Math.max(0, Math.min(100, this.suspicion + Number(res.suspicion_delta || 0)));
+    const susDelta = this._scalePositiveSuspicion(Number(res.suspicion_delta || 0));
+    this.suspicion = Math.max(0, Math.min(100, this.suspicion + susDelta));
+
+    const strikeAdd = Number(res.strike_delta || 0);
+    if (strikeAdd > 0) {
+      this.strikes += strikeAdd;
+      this.cleanStreak = 0;
+    } else if (res.outcome === "clean" || res.outcome === "twist") {
+      this.cleanStreak += 1;
+      if (
+        this.cleanStreak >= Number(shopCfg.clean_streak_to_heal_strike || 3) &&
+        this.strikes > 0
+      ) {
+        this.strikes -= 1;
+        this.cleanStreak = 0;
+      }
+    } else if (res.outcome === "tainted") {
+      this.cleanStreak = 0;
+    }
 
     const gift = String(res.gift_ingredient || "");
     if (gift && this.stockById[gift] !== undefined) {
       this.stockById[gift] += 1;
     }
 
+    res.pay = finalPay;
+    res.fine_paid = baseFine;
+    res.confiscated_ingredient = confiscatedIng;
+
     this.lastVisitorFeedback = {
       visitor_name_ru: vis.name_ru,
       visitor_name_en: vis.name_en,
       portrait: vis.portrait || "🧪",
       outcome: res.outcome,
-      pay: res.pay,
+      violation: res.violation || "",
+      pay: finalPay,
+      fine: baseFine,
+      strike_delta: strikeAdd,
+      confiscated_ingredient: confiscatedIng,
       rep_delta: res.rep_delta,
-      suspicion_delta: res.suspicion_delta,
+      suspicion_delta: susDelta,
       gift_ingredient: gift,
       reply_ru: res.reply_ru,
       reply_en: res.reply_en,
@@ -1099,8 +1559,13 @@ export class ShopEngine {
       this.phase = "defeat_arrest";
       return;
     }
+    const maxSt = Number(this.catalogs.balance?.shop?.max_strikes || 3);
+    if (this.strikes >= maxSt || this.reputation <= 0) {
+      this.phase = "defeat_reputation";
+      return;
+    }
     this._visitorIdx += 1;
-    this.testDropsLeft = Number(this.catalogs.balance?.shop?.free_test_drops_per_visitor ?? 1);
+    this.testDropsLeft = this._dropsPerVisitor();
     if (this._visitorIdx >= this._dayQueue.length) {
       this.phase = "night";
     }
@@ -1124,33 +1589,39 @@ export class ShopEngine {
 
 export class CombinationSolver {
   static findRecipesForVisitor(worldDef, ingredientsById, visitor, maxDepth = 4) {
-    const baseIds = Object.keys(ingredientsById);
-    const wanted = visitor.wanted || [];
-    const taboo = visitor.taboo || [];
+    const banned = new Set(visitor.banned_ingredients || []);
+    const allIds = Object.keys(ingredientsById).filter((id) => !banned.has(id));
+    const effMaxDepth = visitor.max_steps
+      ? Math.min(maxDepth, Number(visitor.max_steps))
+      : maxDepth;
     const results = [];
 
     const queue = [];
-    for (const bid of baseIds) {
+    for (const bid of allIds) {
       const meta = ingredientsById[bid];
       const props = (meta.properties || []).slice();
       if (meta.is_occult && worldDef.occult_secrets?.[bid]?.solo_property) {
         props.push(worldDef.occult_secrets[bid].solo_property);
       }
       const st = MixtureState.fromProperties(props, 0);
-      queue.push({ state: st, seq: [bid] });
+      queue.push({ state: st, seq: [bid], hasOcc: Boolean(meta.is_occult) });
     }
 
     const visited = new Set();
     while (queue.length > 0 && results.length < 3) {
       const cur = queue.shift();
-      const evalRes = VisitorResolver.evaluatePotionForVisitor(visitor, cur.state.properties);
+      const evalRes = VisitorResolver.evaluatePotionForVisitor(
+        visitor,
+        cur.state.properties,
+        cur.seq
+      );
       if (evalRes.outcome === "clean" || evalRes.outcome === "twist") {
         results.push({ seq: cur.seq, outcome: evalRes.outcome, properties: cur.state.properties });
         continue;
       }
-      if (cur.seq.length >= maxDepth) continue;
+      if (cur.seq.length >= effMaxDepth) continue;
 
-      for (const rid of baseIds) {
+      for (const rid of allIds) {
         const step = ReactionRuleEngine.applyStep(
           cur.state,
           rid,
@@ -1160,14 +1631,16 @@ export class CombinationSolver {
         );
         if (!step.ok) continue;
         let nextSt = step.state;
-        if (ingredientsById[rid]?.is_occult && step.transitions.length === 0) {
+        const isOcc = Boolean(ingredientsById[rid]?.is_occult);
+        if (isOcc && step.transitions.length === 0) {
           const sp = worldDef.occult_secrets?.[rid]?.solo_property || "glow";
           nextSt = MixtureState.fromProperties(nextSt.properties.concat([sp]), nextSt.operationCount);
         }
-        const vKey = `${nextSt.stateKey}@${cur.seq.length + 1}`;
+        const nextOcc = cur.hasOcc || isOcc;
+        const vKey = `${nextSt.stateKey}@${cur.seq.length + 1}@${nextOcc ? 1 : 0}`;
         if (visited.has(vKey)) continue;
         visited.add(vKey);
-        queue.push({ state: nextSt, seq: cur.seq.concat([rid]) });
+        queue.push({ state: nextSt, seq: cur.seq.concat([rid]), hasOcc: nextOcc });
       }
     }
     return results;
