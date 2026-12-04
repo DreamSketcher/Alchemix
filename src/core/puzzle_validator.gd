@@ -90,18 +90,21 @@ static func validate_puzzle(
 static func to_player_safe_view(puzzle_def: Dictionary, unlocked_clues_count: int = 2) -> Dictionary:
 	# Strictly omits `solution` so player UI NEVER receives the recipe!
 	var safe_clues: Array = []
+	var visible_clues: Array = []
 	var raw_clues: Array = puzzle_def.get("clues", [])
 	for idx in range(raw_clues.size()):
 		var c: Dictionary = raw_clues[idx]
 		var is_open: bool = bool(c.get("unlocked_by_default", false)) or (idx < unlocked_clues_count)
 		if is_open:
-			safe_clues.append({
+			var open_entry: Dictionary = {
 				"id": c.get("id", ""),
 				"type": c.get("type", ""),
 				"unlocked": true,
 				"text_ru": c.get("text_ru", ""),
 				"text_en": c.get("text_en", ""),
-			})
+			}
+			safe_clues.append(open_entry)
+			visible_clues.append(open_entry)
 		else:
 			safe_clues.append({
 				"id": c.get("id", ""),
@@ -111,10 +114,13 @@ static func to_player_safe_view(puzzle_def: Dictionary, unlocked_clues_count: in
 				"text_en": "",
 			})
 
+	var ptype: String = str(puzzle_def.get("puzzle_type", puzzle_def.get("type", "restoration")))
+	var j_notes: Array = puzzle_def.get("journal_fragments", puzzle_def.get("alchemist_notes", []))
 	return {
 		"id": puzzle_def.get("id", ""),
 		"order_number": puzzle_def.get("order_number", 1),
-		"puzzle_type": puzzle_def.get("puzzle_type", "restoration"),
+		"type": ptype,
+		"puzzle_type": ptype,
 		"difficulty": puzzle_def.get("difficulty", 1),
 		"title_ru": puzzle_def.get("title_ru", ""),
 		"title_en": puzzle_def.get("title_en", ""),
@@ -122,8 +128,12 @@ static func to_player_safe_view(puzzle_def: Dictionary, unlocked_clues_count: in
 		"story_en": puzzle_def.get("story_en", ""),
 		"goal": puzzle_def.get("goal", {}).duplicate(true),
 		"constraints": puzzle_def.get("constraints", {}).duplicate(true),
-		"journal_fragments": puzzle_def.get("journal_fragments", []).duplicate(true),
+		"journal_fragments": j_notes.duplicate(true),
+		"alchemist_notes": j_notes.duplicate(true),
 		"clues": safe_clues,
-		"unlocked_clues_count": unlocked_clues_count,
+		"visible_clues": visible_clues,
+		"open_clues_count": visible_clues.size(),
+		"locked_clues_count": maxi(0, raw_clues.size() - visible_clues.size()),
+		"unlocked_clues_count": visible_clues.size(),
 		"total_clues_count": raw_clues.size(),
 	}

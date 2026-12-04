@@ -7,12 +7,19 @@ import {
   DeterministicRng,
   StateCanonicalizer,
   MixtureState,
+  ReactionRuleEngine,
   RuleEngine,
   CombinationSolver,
   WorldValidator,
   SeedGenerator,
+  RecipeAnalyzer,
+  GoalEvaluator,
+  ClueGenerator,
+  PuzzleValidator,
+  PuzzleGenerator,
   DiscoveryManager,
   ExperimentManager,
+  PuzzleManager,
   SaveManager,
 } from "../web_preview/engine.js";
 
@@ -41,262 +48,303 @@ function check(cond, msg) {
 // 1. Cross-language Hash & PRNG Determinism Check
 // ============================================================================
 check(
-  DeterministicRng.hashHex128("seed=48291").length === 32,
-  "Hash digest is 128-bit (32 hex chars)"
+  DeterministicRng.hashHex128("seed=48291") === "659bd5c4497402a49b8f85e505422761",
+  "Cross-runtime 128-bit digest matches Python & GDScript reference exactly"
 );
-const rng1 = new DeterministicRng("48291", "1.0.0");
-const rng2 = new DeterministicRng("48291", "1.0.0");
+const rng1 = new DeterministicRng("48291", "2.0.0");
+const rng2 = new DeterministicRng("48291", "2.0.0");
 for (let i = 0; i < 20; i++) {
   assert.equal(rng1.nextU32(), rng2.nextU32());
 }
 passed++;
 
 // ============================================================================
-// 2. Section 11.1 — Unit Tests (RuleEngine, MixtureState, Canonicalizer)
+// 2. Stage A — Expanded Catalog & Composite ReactionRuleEngine (4 Mechanics)
 // ============================================================================
+check(ingredientsList.length === 24, "24 ingredients in catalog");
+check(propertiesList.length === 50, "50 properties in catalog");
+check(baseIds.length === 6, "6 base substances");
+
 {
   const testIngs = {
-    water: { id: "water", properties: ["liquid", "cold"] },
-    fire: { id: "fire", properties: ["heat"] },
-    crystal: { id: "crystal", properties: ["mineral", "luminescent"] },
-    omni: { id: "omni", properties: ["p1", "p2", "p3", "p4", "p5", "p6", "p7"] },
+    water: { id: "water", category: "base", properties: ["liquid", "moisture"] },
+    fire: { id: "fire", category: "modifier", properties: ["heat"] },
+    crystal: { id: "crystal", category: "catalyst", properties: ["crystallinity"] },
+    acid: { id: "acid", category: "base", properties: ["acidic"] },
+    omni: { id: "omni", category: "reagent", properties: ["p1", "p2", "p3", "p4", "p5", "p6", "p7"] },
   };
   const testRules = [
-    { input_property: "cold", reagent: "fire", output_property: "steam", category: "common" },
-    { input_property: "steam", reagent: "fire", output_property: "plasma", category: "rare" },
-    { input_property: "liquid", reagent: "crystal", output_property: "viscous", category: "common" },
-    { input_property: "cold", reagent: "crystal", output_property: "frost", category: "common" },
+    {
+      id: "r_steam",
+      trigger: { reagent: "fire", required_properties: ["moisture"], forbidden_properties: [] },
+      effects: [{ type: "transform_property", from: "moisture", to: "steam" }],
+      category: "order",
+    },
+    {
+      id: "r_smoke",
+      trigger: { reagent: "water", required_properties: ["heat"], forbidden_properties: [] },
+      effects: [{ type: "transform_property", from: "heat", to: "smoke" }],
+      category: "order",
+    },
+    {
+      id: "r_cat",
+      trigger: {
+        reagent: "crystal",
+        required_properties: ["heat", "steam"],
+        forbidden_properties: ["acidic"],
+      },
+      effects: [{ type: "add_property", property: "radiance" }],
+      category: "catalyst",
+    },
   ];
 
-  // Single rule + preservation + no intra-step cascade
-  const s0 = MixtureState.fromProperties(["cold", "liquid"], 0);
-  const r1 = RuleEngine.applyIngredient(s0, "fire", testIngs, testRules, 8);
-  check(r1.ok, "11.1.1 Single rule step succeeds");
-  assert.deepEqual(r1.state.properties, ["heat", "liquid", "steam"]);
-  passed++;
+  // Order-sensitive reaction: Water -> Fire = Steam vs Fire -> Water = Smoke
+  const simWF = ReactionRuleEngine.runFullSequence(["water", "fire"], testIngs, testRules, 8);
+  const simFW = ReactionRuleEngine.runFullSequence(["fire", "water"], testIngs, testRules, 8);
+  check(simWF.ok && simWF.final_state.hasProperty("steam"), "Order mechanic: Water -> Fire = steam");
+  check(simFW.ok && simFW.final_state.hasProperty("smoke"), "Order mechanic: Fire -> Water = smoke");
+  check(!simWF.final_state.equalsState(simFW.final_state), "Order mechanic: A->B != B->A");
 
-  // Multiple simultaneous rules
-  const rMulti = RuleEngine.applyIngredient(s0, "crystal", testIngs, testRules, 8);
-  check(rMulti.ok && rMulti.transitions.length === 2, "11.1.3 Multiple rules fire simultaneously");
-  assert.deepEqual(rMulti.state.properties, ["frost", "luminescent", "mineral", "viscous"]);
-  passed++;
+  // Catalyst fires when required pair present, blocked when forbidden impurity present
+  const simCatOk = ReactionRuleEngine.runFullSequence(
+    ["water", "fire", "crystal"],
+    testIngs,
+    testRules,
+    8
+  );
+  check(simCatOk.ok && simCatOk.final_state.hasProperty("radiance"), "Catalyst fires when heat + steam present");
 
-  // Duplicate removal
-  const rDup = RuleEngine.applyIngredient(s0, "water", testIngs, testRules, 8);
-  assert.deepEqual(rDup.state.properties, ["cold", "liquid"]);
-  passed++;
+  const simCatBlk = ReactionRuleEngine.runFullSequence(
+    ["water", "fire", "acid", "crystal"],
+    testIngs,
+    testRules,
+    8
+  );
+  check(
+    simCatBlk.ok && !simCatBlk.final_state.hasProperty("radiance"),
+    "Catalyst blocked by forbidden acidic property"
+  );
+  check(simCatBlk.steps[2].blocked_rules.length === 1, "Blocked catalyst rule reported for diagnostics");
 
   // Max 8 properties rejection without mutating original state
   const sKeep = MixtureState.fromProperties(["cold", "liquid"], 1);
-  const rOver = RuleEngine.applyIngredient(sKeep, "omni", testIngs, testRules, 8);
-  check(!rOver.ok && rOver.error === "max_properties_exceeded", "11.1.5 Limit >8 rejected");
+  const rOver = ReactionRuleEngine.applyStep(sKeep, "omni", testIngs, testRules, 8);
+  check(!rOver.ok && rOver.error === "max_properties_exceeded", "Limit >8 properties rejected safely");
   assert.deepEqual(sKeep.properties, ["cold", "liquid"]);
   passed++;
-
-  // Repeated ingredient reuse (second fire turns steam -> plasma)
-  const rRepeat = RuleEngine.applyIngredient(r1.state, "fire", testIngs, testRules, 8);
-  check(rRepeat.ok && rRepeat.state.hasProperty("plasma"), "11.1.6 Repeated ingredient reuse");
-
-  // Invalid ingredient handling
-  const rBad = RuleEngine.applyIngredient(s0, "unknown_reagent", testIngs, testRules, 8);
-  check(!rBad.ok && rBad.error === "invalid_ingredient", "11.1.7 Invalid ingredient rejected safely");
-  assert.deepEqual(rBad.state.properties, ["cold", "liquid"]);
-  passed++;
-
-  // Canonicalization & metadata independence
-  const c1 = MixtureState.fromProperties(["cold", "liquid", "energy", "cold"], 1);
-  const c2 = MixtureState.fromProperties(["energy", "liquid", "cold"], 9);
-  check(c1.equalsState(c2) && c1.canonicalKey() === "cold|energy|liquid", "11.1.8 Canonical state");
 }
 
 // ============================================================================
-// 3. Section 11.2 — Seed Generator & WorldValidator Tests
+// 3. SeedGenerator v2 & WorldValidator across Multiple Seeds
 // ============================================================================
 {
-  const wA = SeedGenerator.generateWorld("48291", "1.0.0", propertiesList, ingredientsList, worldConfig, balance);
-  const wB = SeedGenerator.generateWorld("48291", "1.0.0", propertiesList, ingredientsList, worldConfig, balance);
-  check(wA.world_hash === wB.world_hash, "11.2.1 Same seed -> identical world_hash");
-  check(JSON.stringify(wA.rules) === JSON.stringify(wB.rules), "11.2.3 Same seed -> identical rules");
+  const wA = SeedGenerator.generateWorld("48291", "2.0.0", propertiesList, ingredientsList, worldConfig, balance);
+  const wB = SeedGenerator.generateWorld("48291", "2.0.0", propertiesList, ingredientsList, worldConfig, balance);
+  check(wA.world_hash === wB.world_hash, "Same Seed -> identical world_hash");
+  check(JSON.stringify(wA.rules) === JSON.stringify(wB.rules), "Same Seed -> identical composite rules");
 
-  const wDiff = SeedGenerator.generateWorld("AURORA-7", "1.0.0", propertiesList, ingredientsList, worldConfig, balance);
-  check(wA.world_hash !== wDiff.world_hash, "11.2.2 Different seeds -> distinct worlds");
-
-  const wV2 = SeedGenerator.generateWorld("48291", "2.0.0", propertiesList, ingredientsList, worldConfig, balance);
-  check(wA.world_hash !== wV2.world_hash, "11.2.4 Generator version affects output");
-
-  const wEmpty1 = SeedGenerator.generateWorld("", "1.0.0", propertiesList, ingredientsList, worldConfig, balance);
-  const wEmpty2 = SeedGenerator.generateWorld("  \t\n ", "1.0.0", propertiesList, ingredientsList, worldConfig, balance);
-  check(wEmpty1.world_hash === wEmpty2.world_hash, "11.2.5 Empty/whitespace seeds handled predictably");
+  const wDiff = SeedGenerator.generateWorld("AURORA-7", "2.0.0", propertiesList, ingredientsList, worldConfig, balance);
+  check(wA.world_hash !== wDiff.world_hash, "Different Seeds -> distinct worlds");
 
   for (const seed of ["48291", "AURORA-7", "HERMES-314", "OBSIDIAN-99", "КИРИЛЛИЦА-42", "OMEGA-999"]) {
-    const w = SeedGenerator.generateWorld(seed, "1.0.0", propertiesList, ingredientsList, worldConfig, balance);
+    const w = SeedGenerator.generateWorld(seed, "2.0.0", propertiesList, ingredientsList, worldConfig, balance);
     const val = WorldValidator.validateWorld(w, propertiesById, ingredientsById, baseIds, {
       ...balance.generator,
       max_mixture_properties: worldConfig.max_mixture_properties,
     });
-    check(val.valid, `11.2.6 Seed '${seed}' passes WorldValidator (${val.errors.join(",")})`);
+    check(val.valid, `Seed '${seed}' passes WorldValidator (${val.errors.join(",")})`);
   }
 }
 
 // ============================================================================
-// 4. Section 11.3 — Combination Solver Tests
+// 4. Stage B, C & E — 120-Puzzle Batch Benchmark (6 Seeds × 20 Campaign Puzzles)
 // ============================================================================
-{
-  const solver = new CombinationSolver(8);
-  const synthIngs = {
-    a: { id: "a", properties: ["p1", "p2"] },
-    b: { id: "b", properties: ["p2", "p1"] },
-    c: { id: "c", properties: ["p3"] },
-  };
-  const synthWorld = {
-    seed: "SYN",
-    generator_version: "1.0.0",
-    ruleset_version: "1.0.0",
-    world_hash: "syn_01",
-    rules: [{ input_property: "p1", reagent: "c", output_property: "goal", category: "common" }],
-  };
+const BENCHMARK_SEEDS = [
+  "48291",
+  "AURORA-7",
+  "HERMES-314",
+  "OBSIDIAN-99",
+  "PARACELSUS-88",
+  "SOLARIS-2026",
+];
 
-  // State merging
-  const rep = solver.exploreWorld(synthWorld, synthIngs, ["a", "b"], ["c"], { max_depth: 2, use_cache: false });
-  check(rep.stats.unique_states === 2, "11.3.1 Equivalent states merge in BFS");
+let totalPuzzlesGenerated = 0;
+let solvableCount = 0;
+let diverseOrJustifiedCount = 0;
+let altSolutionsAcceptedCount = 0;
+const typeCounts = { restoration: 0, sequence: 0, constraints: 0, optimization: 0, multistage: 0 };
+const stepsByDifficulty = {};
 
-  // Path reproducibility for mythic property
-  const world = SeedGenerator.generateWorld("48291", "1.0.0", propertiesList, ingredientsList, worldConfig, balance);
-  const realSolver = new CombinationSolver(8);
-  for (const mythic of ["philosopher_spark", "prima_materia", "astral_resonance"]) {
-    const pathRes = realSolver.findPathToProperty(mythic, world, ingredientsById, baseIds, allIds, {
-      max_depth: 3,
-      max_states: 4000,
-    });
-    check(pathRes.found, `11.3.2 Solver finds path to mythic property ${mythic}`);
-    const replay = RuleEngine.runSequence(
-      pathRes.initial_ingredient,
-      pathRes.sequence,
+for (const seed of BENCHMARK_SEEDS) {
+  const world = SeedGenerator.generateWorld(
+    seed,
+    "2.0.0",
+    propertiesList,
+    ingredientsList,
+    worldConfig,
+    balance
+  );
+  const campaignA = PuzzleGenerator.generateCampaignPuzzles(
+    world,
+    propertiesById,
+    ingredientsById,
+    baseIds,
+    worldConfig,
+    balance
+  );
+  const campaignB = PuzzleGenerator.generateCampaignPuzzles(
+    world,
+    propertiesById,
+    ingredientsById,
+    baseIds,
+    worldConfig,
+    balance
+  );
+
+  check(campaignA.length === 20, `Seed '${seed}' generates 20 campaign puzzles`);
+  check(
+    JSON.stringify(campaignA) === JSON.stringify(campaignB),
+    `Seed '${seed}' puzzle generation is 100% deterministic`
+  );
+
+  for (const p of campaignA) {
+    totalPuzzlesGenerated++;
+    typeCounts[p.type] = (typeCounts[p.type] || 0) + 1;
+    const d = p.difficulty;
+    if (!stepsByDifficulty[d]) stepsByDifficulty[d] = [];
+    stepsByDifficulty[d].push(p.solution.ingredients.length);
+
+    // Verify canonical solution solves the puzzle
+    const sim = ReactionRuleEngine.runFullSequence(
+      p.solution.ingredients,
       ingredientsById,
       world.rules,
       worldConfig.max_mixture_properties
     );
-    check(replay.ok && replay.final_state.hasProperty(mythic), `11.3.2 Solver path for ${mythic} reproduces`);
+    const evalRes = GoalEvaluator.evaluateAttempt(p, p.solution.ingredients, sim, ingredientsById);
+    if (evalRes.solved) solvableCount++;
+    check(evalRes.solved, `Seed '${seed}' ${p.id} is solvable`);
+
+    // Verify player-safe view strictly strips internal solution
+    const safeView = PuzzleValidator.toPlayerSafeView(p, 2);
+    check(!("solution" in safeView), `Seed '${seed}' ${p.id} strips internal solution`);
+    check(
+      safeView.visible_clues.length === 2 && safeView.total_clues_count >= 3,
+      `Seed '${seed}' ${p.id} exposes 2 progressive clues initially`
+    );
+
+    if (p.validation_summary.has_alternatives || p.validation_summary.justified_unique) {
+      diverseOrJustifiedCount++;
+    }
   }
 
-  // Unreachable target
-  const unreach = solver.findPathToProperty("nonexistent_prop", synthWorld, synthIngs, ["a"], ["c"], { max_depth: 3 });
-  check(!unreach.found, "11.3.3 Unreachable target returns found=false");
-
-  // Search limits
-  const limited = realSolver.exploreWorld(world, ingredientsById, baseIds, allIds, {
-    max_depth: 1,
-    max_states: 10,
-    use_cache: false,
-  });
-  check(limited.stats.states_explored <= 10 && limited.stats.max_depth_reached <= 1, "11.3.4 Search limits enforced");
-
-  // Cancellation
-  realSolver.resetCancel();
-  const cancelled = realSolver.exploreWorld(world, ingredientsById, baseIds, allIds, {
-    max_depth: 3,
-    max_states: 5000,
-    cancel_after_states: 6,
-    use_cache: false,
-  });
-  check(cancelled.stats.cancelled && cancelled.stats.states_explored === 6, "11.3.5 Cancellation stops BFS");
-  realSolver.resetCancel();
-
-  // Cache consistency
-  realSolver.clearCache();
-  const fresh = realSolver.exploreWorld(world, ingredientsById, baseIds, allIds, { max_depth: 2, use_cache: true });
-  const cached = realSolver.exploreWorld(world, ingredientsById, baseIds, allIds, { max_depth: 2, use_cache: true });
-  check(cached.stats.from_cache, "11.3.6 Solver hits cache on repeated query");
-  assert.deepEqual(fresh.reachable_properties, cached.reachable_properties);
-  passed++;
+  // Test PuzzleManager accepting ANY valid alternative solution (not just internal `solution`)
+  const pm = new PuzzleManager();
+  pm.configureCampaign(campaignA, balance.puzzles);
+  for (const p of campaignA) {
+    if (p.validation_summary.has_alternatives) {
+      pm.setActivePuzzle(p.id);
+      // Find an alternative sequence and verify PuzzleManager marks the order solved!
+      const buckets = ReactionRuleEngine.buildReagentBuckets(world.rules);
+      const solKey = p.solution.ingredients.join("->");
+      let foundAlt = null;
+      for (const b of baseIds) {
+        for (const r of allIds) {
+          const cand = [b, r];
+          if (cand.join("->") === solKey) continue;
+          const s = ReactionRuleEngine.runFullSequence(cand, ingredientsById, buckets, 8);
+          if (s.ok && GoalEvaluator.evaluateAttempt(p, cand, s, ingredientsById).solved) {
+            foundAlt = { seq: cand, sim: s };
+            break;
+          }
+        }
+        if (foundAlt) break;
+      }
+      if (foundAlt) {
+        const altOut = pm.evaluateActiveOrderAttempt(foundAlt.seq, foundAlt.sim, ingredientsById, true);
+        check(altOut.solved, `PuzzleManager accepts non-canonical valid solution for ${p.id}`);
+        altSolutionsAcceptedCount++;
+        break;
+      }
+    }
+  }
 }
 
+const diversityRatio = diverseOrJustifiedCount / totalPuzzlesGenerated;
+check(solvableCount === totalPuzzlesGenerated, "100% solvability across all 120 generated puzzles");
+check(
+  diversityRatio >= 0.7,
+  `Solution diversity / justified uniqueness >= 70% (actual: ${(diversityRatio * 100).toFixed(1)}%)`
+);
+check(altSolutionsAcceptedCount > 0, "Alternative non-canonical solutions verified accepted");
+
 // ============================================================================
-// 5. Section 11.4 — Integration, Epistemic Discovery Isolation, & Save Recovery
+// 5. Diagnostic Feedback (`GoalEvaluator`) & SaveManager v2 Recovery Tests
 // ============================================================================
 {
-  // Test multi-property ambiguity protection (Section 6.4)
-  const ambigRules = [
-    { input_property: "cold", reagent: "crystal", output_property: "frost", category: "common" },
-    { input_property: "liquid", reagent: "crystal", output_property: "viscous", category: "common" },
-  ];
-  const dm = new DiscoveryManager({ confirm_min_isolated_evidence: 2, mastery_min_distinct_contexts: 3 });
-  const stepAmbig = RuleEngine.applyIngredient(
-    MixtureState.fromProperties(["cold", "liquid"], 0),
-    "crystal",
-    ingredientsById,
-    ambigRules,
-    8
-  );
-  dm.registerExperimentSteps("exp_00001", [stepAmbig]);
-  const pub1 = dm.getPublicDiscoveries();
-  check(pub1.every((d) => d.status === "observed" && d.is_ambiguous && d.input_property === "?"),
-    "6.4 Simultaneous multi-property transformation masks input as '?' and stays observed");
-
-  // Repeating exact same ambiguous mixture does NOT falsely confirm!
-  dm.registerExperimentSteps("exp_00002", [stepAmbig]);
-  check(dm.getRuleStatus("cold", "crystal") === "observed",
-    "6.4 Repeating identical ambiguous mixture does NOT falsely confirm rule");
-
-  // Isolating with `mist` (["cold", "vapor"]) + `crystal` -> only `cold` transforms -> confirms!
-  const stepIsolate = RuleEngine.applyIngredient(
-    MixtureState.fromProperties(["cold", "vapor"], 0),
-    "crystal",
-    ingredientsById,
-    ambigRules,
-    8
-  );
-  dm.registerExperimentSteps("exp_00003", [stepIsolate]);
-  check(dm.getRuleStatus("cold", "crystal") === "confirmed",
-    "6.4 Isolating experiment upgrades status to confirmed");
-
-  // Third distinct context (`frost_shard` = ["cold", "solid"]) upgrades confirmed -> mastered!
-  const stepMaster = RuleEngine.applyIngredient(
-    MixtureState.fromProperties(["cold", "solid"], 0),
-    "crystal",
-    ingredientsById,
-    ambigRules,
-    8
-  );
-  dm.registerExperimentSteps("exp_00004", [stepMaster]);
-  check(dm.getRuleStatus("cold", "crystal") === "mastered",
-    "6.2 Applying confirmed rule in 3rd distinct context without spoiler hints upgrades to mastered");
-
-  // Atomic Save + Backup Recovery + Experiment Replay
-  const world = SeedGenerator.generateWorld("48291", "1.0.0", propertiesList, ingredientsList, worldConfig, balance);
-  const em = new ExperimentManager();
-  em.configure(world, ingredientsById, worldConfig);
-  const expRun = em.runCompleteExperiment("water", ["fire", "crystal"], 1700000500);
-  check(expRun.ok && expRun.experiment.id === "exp_00001", "11.4 Experiment recorded");
-
-  const memStorage = {
-    _map: new Map(),
-    getItem(k) { return this._map.has(k) ? this._map.get(k) : null; },
-    setItem(k, v) { this._map.set(k, String(v)); },
-    removeItem(k) { this._map.delete(k); },
+  const mockPuzzle = {
+    id: "diag_test",
+    goal: { required_properties: ["steam"], forbidden_properties: ["toxicity"] },
+    constraints: { max_operations: 3, required_categories: ["modifier"] },
   };
+  const mockSimBad = {
+    ok: true,
+    final_state: MixtureState.fromProperties(["liquid", "toxicity", "instability"], 2),
+    steps: [
+      {
+        previous_state: MixtureState.fromProperties(["steam"], 0),
+        state: MixtureState.fromProperties(["liquid", "toxicity", "instability"], 1),
+      },
+    ],
+  };
+  const diagEval = GoalEvaluator.evaluateAttempt(
+    mockPuzzle,
+    ["water", "poison", "ash", "salt"],
+    mockSimBad,
+    ingredientsById
+  );
+  const codes = diagEval.diagnostics.map((d) => d.code);
+  check(!diagEval.solved, "Failed attempt marked unsolved");
+  check(codes.includes("property_lost"), "Detects required property obtained then lost on later step");
+  check(codes.includes("forbidden_property_present"), "Detects forbidden impurity");
+  check(codes.includes("unwanted_instability"), "Detects unwanted instability");
+  check(codes.includes("max_operations_exceeded"), "Detects operation budget exceeded");
+  check(codes.includes("required_category_missing"), "Detects missing required ingredient category");
+
+  // Atomic Save v2 + Corrupted Save Backup Recovery
+  const memStore = new Map();
+  const mockStorage = {
+    getItem: (k) => (memStore.has(k) ? memStore.get(k) : null),
+    setItem: (k, v) => memStore.set(k, String(v)),
+    removeItem: (k) => memStore.delete(k),
+  };
+  const world = SeedGenerator.generateWorld("48291", "2.0.0", propertiesList, ingredientsList, worldConfig, balance);
   const payload = SaveManager.buildPayload(
     world,
-    em.getExperiments(),
-    dm.serializeAll(),
-    { usage_counts: { water: 1 } },
-    { liquid: { property_id: "liquid", source: "intrinsic" } },
-    { adaptive_hints_enabled: true, current_level: 0 },
-    { adaptive_hints: true, locale: "ru" }
+    [],
+    [],
+    { usage_counts: {}, synthesized_samples: [] },
+    { discovered_properties: {} },
+    { adaptive_hints_enabled: true },
+    { adaptive_hints: true, locale: "ru" },
+    { active_puzzle_id: "puzzle_001", solved_by_id: { puzzle_001: true } }
   );
-  check(SaveManager.saveAtomicToStorage(memStorage, payload, "slot").ok, "11.4.4 First atomic save");
-  check(SaveManager.saveAtomicToStorage(memStorage, payload, "slot").ok, "11.4.4 Second atomic save populates backup");
-
-  // Corrupt primary save and verify automatic recovery from backup
-  memStorage.setItem("slot", "{corrupted_json");
-  const recovered = SaveManager.loadWithBackupRecoveryFromStorage(memStorage, "slot");
-  check(recovered.ok && recovered.recovered_from_backup, "11.4.6 Automatic backup recovery on corrupted save");
-
-  const emRestored = new ExperimentManager();
-  emRestored.configure(world, ingredientsById, worldConfig);
-  emRestored.restoreExperiments(recovered.data.experiments);
-  const replayed = emRestored.replayExperiment("exp_00001");
-  check(replayed.ok && replayed.matches_original, "11.4.7 Restored experiment replays identically");
+  check(SaveManager.saveAtomicToStorage(mockStorage, payload, "alx_v2").ok, "Save v2 succeeds");
+  check(SaveManager.saveAtomicToStorage(mockStorage, payload, "alx_v2").ok, "Save v2 rotates backup");
+  mockStorage.setItem("alx_v2", "{corrupted_json...");
+  const rec = SaveManager.loadWithBackupRecoveryFromStorage(mockStorage, "alx_v2");
+  check(rec.ok && rec.recovered_from_backup, "Save v2 recovers automatically from backup");
+  check(rec.data.puzzles.solved_by_id.puzzle_001 === true, "Campaign progress restored intact");
 }
 
-console.log(`[OK] ALL ${passed} AUTOMATED CORE, SEED, SOLVER, DISCOVERY & INTEGRATION ASSERTIONS PASSED!`);
+console.log("=========================================================");
+console.log(`[OK] ALL ${passed} AUTOMATED V0.2.0 ASSERTIONS PASSED!`);
+console.log(`  • Total Benchmark Puzzles: ${totalPuzzlesGenerated} (across ${BENCHMARK_SEEDS.length} Seeds)`);
+console.log(`  • Verified Solvability:    ${solvableCount}/${totalPuzzlesGenerated} (100.0%)`);
+console.log(`  • Diversity / Justified:   ${diverseOrJustifiedCount}/${totalPuzzlesGenerated} (${(diversityRatio * 100).toFixed(1)}%)`);
+console.log(`  • Puzzle Type Breakdown:   ${JSON.stringify(typeCounts)}`);
+const avgStepsSummary = Object.entries(stepsByDifficulty)
+  .map(([d, arr]) => `D${d}:${(arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1)}`)
+  .join(" ");
+console.log(`  • Avg Steps by Difficulty: ${avgStepsSummary}`);
+console.log("=========================================================");

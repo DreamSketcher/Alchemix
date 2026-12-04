@@ -5,8 +5,10 @@
     "catalyst_rule_target": 18,
     "multistage_rule_target": 14,
     "min_reachable_properties": 42,
-    "validation_max_depth": 4,
-    "validation_max_states": 4500
+    "min_reachable_rare_properties": 8,
+    "min_reachable_mythic_properties": 4,
+    "validation_max_depth": 3,
+    "validation_max_states": 6000
   },
   "solver": {
     "default_max_depth": 4,

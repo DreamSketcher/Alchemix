@@ -9,7 +9,7 @@ static func run(t: TestAssertions, catalogs: Dictionary) -> void:
 	var wcfg: Dictionary = catalogs["world_config"]
 	var bal: Dictionary = catalogs["balance"]
 	var world: Dictionary = SeedGenerator.generate_world(
-		"48291", "1.0.0", catalogs["properties_list"], catalogs["ingredients_list"], wcfg, bal
+		"48291", "2.0.0", catalogs["properties_list"], catalogs["ingredients_list"], wcfg, bal
 	)
 
 	var exp_mgr: ExperimentManager = ExperimentManager.new()
@@ -30,7 +30,7 @@ static func run(t: TestAssertions, catalogs: Dictionary) -> void:
 	var base_a: String = ""
 	var base_b: String = ""
 	for r in world["rules"]:
-		if str(r.get("category", "")) != "common":
+		if str(r.get("category", "")) != "standard":
 			continue
 		var in_p: String = str(r["input_property"])
 		var reag: String = str(r["reagent"])

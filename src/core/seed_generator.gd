@@ -315,11 +315,13 @@ static func generate_world(
 				"reagent": str(cat_ing),
 				"output_property": out_cat,
 			}
+			var trial_cat_rules: Array = rules.duplicate()
+			trial_cat_rules.append(cand_rule)
 			var check_step: Dictionary = ReactionRuleEngine.apply_step(
 				MixtureState.from_properties(st_props, 1),
 				str(cat_ing),
 				ingredients_by_id,
-				[cand_rule],
+				trial_cat_rules,
 				max_props
 			)
 			if bool(check_step.get("ok", false)) and check_step["state"].has_property(out_cat):
@@ -342,7 +344,7 @@ static func generate_world(
 	if multi_ings.is_empty():
 		multi_ings = rng.shuffle_copy(all_reagents)
 	var multi_targets: Array = rng.shuffle_copy(tier_props[3]) + rng.shuffle_copy(tier_props[2])
-	var multi_sources: Array = step2_states + step1_states
+	var multi_sources: Array = step1_states + step2_states
 	var multi_built: int = 0
 
 	for m_idx in range(multi_targets.size()):
@@ -378,11 +380,13 @@ static func generate_world(
 				var m_rule: Dictionary = _make_transform_rule(
 					str(m_ing), req_m, [], p_main, out_m, "multistage", "rare"
 				)
+				var trial_m_rules: Array = rules.duplicate()
+				trial_m_rules.append(m_rule)
 				var trial: Dictionary = ReactionRuleEngine.apply_step(
 					MixtureState.from_properties(s_props, 2),
 					str(m_ing),
 					ingredients_by_id,
-					[m_rule],
+					trial_m_rules,
 					max_props
 				)
 				if bool(trial.get("ok", false)) and trial["state"].has_property(out_m):
@@ -489,9 +493,10 @@ static func _bridge_unreachable_properties(
 		ingredients_by_id,
 		base_ids,
 		ingredients_by_id.keys(),
-		{"max_depth": 3, "max_states": 3000, "max_properties": max_props, "use_cache": false}
+		{"max_depth": 2, "max_states": 4000, "max_properties": max_props, "use_cache": false}
 	)
 	var reachable: Array = rep.get("reachable_properties", [])
+	var prop_paths: Dictionary = rep.get("property_paths", {})
 	var rules: Array = world_def["rules"].duplicate(true)
 	var all_reagents: Array = rng.shuffle_copy(ingredients_by_id.keys())
 	var all_pids: Array = properties_by_id.keys()
@@ -504,13 +509,28 @@ static func _bridge_unreachable_properties(
 		var cat: String = "multistage" if ptier >= 3 else ("catalyst" if ptier == 2 else "standard")
 		var bridged: bool = false
 		for in_p in rng.shuffle_copy(reachable):
+			var state_props: Array = prop_paths.get(str(in_p), {}).get("resulting_properties", [str(in_p)])
+			if state_props.size() >= max_props - 1:
+				continue
 			for reag in all_reagents:
 				var sig: String = str(reag) + "::" + str(in_p)
-				if not used_sigs.has(sig) and str(in_p) != str(pid):
+				if used_sigs.has(sig) or str(in_p) == str(pid):
+					continue
+				var cand_rule: Dictionary = _make_transform_rule(
+					str(reag), [str(in_p)], [], str(in_p), str(pid), cat, "rare"
+				)
+				var trial_b_rules: Array = rules.duplicate()
+				trial_b_rules.append(cand_rule)
+				var check_step: Dictionary = ReactionRuleEngine.apply_step(
+					MixtureState.from_properties(state_props, 1),
+					str(reag),
+					ingredients_by_id,
+					trial_b_rules,
+					max_props
+				)
+				if bool(check_step.get("ok", false)) and check_step["state"].has_property(str(pid)):
 					used_sigs[sig] = true
-					rules.append(
-						_make_transform_rule(str(reag), [str(in_p)], [], str(in_p), str(pid), cat, "rare")
-					)
+					rules.append(cand_rule)
 					bridged = true
 					break
 			if bridged:

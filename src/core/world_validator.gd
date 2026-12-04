@@ -118,10 +118,22 @@ static func validate_world(
 	metrics["category_counts"] = category_counts
 
 	var min_reach: int = int(balance_gen.get("min_reachable_properties", 42))
+	var min_rare: int = int(balance_gen.get("min_reachable_rare_properties", 8))
+	var min_mythic: int = int(balance_gen.get("min_reachable_mythic_properties", 4))
 	if int(metrics["reachable_properties_count"]) < min_reach:
 		errors.append(
 			"insufficient_reachable_properties:%d<%d"
 			% [int(metrics["reachable_properties_count"]), min_reach]
+		)
+	if int(metrics["rare_reachable_count"]) < min_rare:
+		errors.append(
+			"insufficient_rare_properties:%d<%d"
+			% [int(metrics["rare_reachable_count"]), min_rare]
+		)
+	if int(metrics["mythic_reachable_count"]) < min_mythic:
+		errors.append(
+			"insufficient_mythic_properties:%d<%d"
+			% [int(metrics["mythic_reachable_count"]), min_mythic]
 		)
 
 	return {

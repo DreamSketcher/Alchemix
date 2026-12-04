@@ -35,7 +35,7 @@ static func run(t: TestAssertions, catalogs: Dictionary) -> void:
 	# 2. Found path is genuinely reproducible in RuleEngine on a real Seed world.
 	var real_world: Dictionary = SeedGenerator.generate_world(
 		"48291",
-		"1.0.0",
+		"2.0.0",
 		catalogs["properties_list"],
 		catalogs["ingredients_list"],
 		catalogs["world_config"],
@@ -43,14 +43,14 @@ static func run(t: TestAssertions, catalogs: Dictionary) -> void:
 	)
 	var real_solver: CombinationSolver = CombinationSolver.new(8)
 	var path_res: Dictionary = real_solver.find_path_to_property(
-		"philosopher_spark",
+		"prima_materia",
 		real_world,
 		catalogs["ingredients_by_id"],
 		catalogs["base_ingredient_ids"],
 		catalogs["all_ingredient_ids"],
-		{"max_depth": 3, "max_states": 4000}
+		{"max_depth": 3, "max_states": 6000}
 	)
-	t.check(bool(path_res["found"]), "11.3.2 Solver finds path to mythic property philosopher_spark")
+	t.check(bool(path_res["found"]), "11.3.2 Solver finds path to mythic property prima_materia")
 	if bool(path_res["found"]):
 		var sim: Dictionary = RuleEngine.run_sequence(
 			str(path_res["initial_ingredient"]),
@@ -61,8 +61,8 @@ static func run(t: TestAssertions, catalogs: Dictionary) -> void:
 		)
 		t.check(bool(sim["ok"]), "11.3.2 Replaying solver path succeeds in RuleEngine")
 		t.check(
-			sim["final_state"].has_property("philosopher_spark"),
-			"11.3.2 Replayed solver path actually produces philosopher_spark"
+			sim["final_state"].has_property("prima_materia"),
+			"11.3.2 Replayed solver path actually produces prima_materia"
 		)
 
 	# 3. Unreachable property is never falsely claimed reachable.

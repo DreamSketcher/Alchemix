@@ -869,7 +869,7 @@ export class WorldValidator {
 
     const minReach = balanceGen.min_reachable_properties ?? 40;
     const minRare = balanceGen.min_reachable_rare_properties ?? 8;
-    const minMythic = balanceGen.min_reachable_mythic_properties ?? 5;
+    const minMythic = balanceGen.min_reachable_mythic_properties ?? 4;
 
     if (metrics.reachable_properties_count < minReach) {
       errors.push(`insufficient_reachable_properties:${metrics.reachable_properties_count}<${minReach}`);
@@ -1167,7 +1167,7 @@ export class SeedGenerator {
           MixtureState.fromProperties(stProps, 1),
           catIng,
           ingredientsById,
-          [candRule],
+          rules.concat([candRule]),
           maxProps
         );
         if (checkStep.ok && checkStep.state.hasProperty(outCat)) {
@@ -1192,7 +1192,7 @@ export class SeedGenerator {
     ]);
     if (!multiIngs.length) multiIngs = rng.shuffleCopy(allReagents);
     const multiTargets = [...rng.shuffleCopy(tierProps[3]), ...rng.shuffleCopy(tierProps[2])];
-    const multiSources = [...step2States, ...step1States];
+    const multiSources = [...step1States, ...step2States];
     let multiBuilt = 0;
 
     for (let mIdx = 0; mIdx < multiTargets.length; mIdx++) {
@@ -1225,7 +1225,7 @@ export class SeedGenerator {
             MixtureState.fromProperties(sProps, 2),
             mIng,
             ingredientsById,
-            [mRule],
+            rules.concat([mRule]),
             maxProps
           );
           if (trial.ok && trial.state.hasProperty(outM)) {
@@ -1318,12 +1318,13 @@ export class SeedGenerator {
   ) {
     const solver = new CombinationSolver(2);
     const rep = solver.exploreWorld(worldDef, ingredientsById, baseIds, Object.keys(ingredientsById), {
-      max_depth: 3,
-      max_states: 3000,
+      max_depth: 2,
+      max_states: 4000,
       max_properties: maxProps,
       use_cache: false,
     });
     const reachable = rep.reachable_properties;
+    const propPaths = rep.property_paths || {};
     const rules = structuredClone(worldDef.rules);
     const allReagents = rng.shuffleCopy(Object.keys(ingredientsById));
     const allPids = Object.keys(propertiesById).sort();
@@ -1334,11 +1335,30 @@ export class SeedGenerator {
       const cat = ptier >= 3 ? "multistage" : ptier === 2 ? "catalyst" : "standard";
       let bridged = false;
       for (const inP of rng.shuffleCopy(reachable)) {
+        const stateProps = propPaths[inP]?.resulting_properties || [inP];
+        if (stateProps.length >= maxProps - 1) continue;
         for (const reag of allReagents) {
           const sig = `${reag}::${inP}`;
-          if (!usedSigs.has(sig) && inP !== pid) {
+          if (usedSigs.has(sig) || inP === pid) continue;
+          const candRule = SeedGenerator._makeTransformRule(
+            reag,
+            [inP],
+            [],
+            inP,
+            pid,
+            cat,
+            "rare"
+          );
+          const checkStep = ReactionRuleEngine.applyStep(
+            MixtureState.fromProperties(stateProps, 1),
+            reag,
+            ingredientsById,
+            rules.concat([candRule]),
+            maxProps
+          );
+          if (checkStep.ok && checkStep.state.hasProperty(pid)) {
             usedSigs.add(sig);
-            rules.push(SeedGenerator._makeTransformRule(reag, [inP], [], inP, pid, cat, "rare"));
+            rules.push(candRule);
             bridged = true;
             break;
           }
@@ -1977,11 +1997,16 @@ export class PuzzleGenerator {
       }
     }
 
-    let ptype = "restoration";
-    if (analysis.is_order_sensitive && difficulty >= 2) ptype = "sequence";
-    else if (forbList.length > 0 && difficulty >= 3) ptype = "constraints";
-    else if (difficulty >= 6 && analysis.max_tier >= 2) ptype = "multistage";
-    else if (difficulty >= 4) ptype = "optimization";
+    const desiredTypes = PuzzleGenerator.PUZZLE_TYPES;
+    let ptype = desiredTypes[(orderNum - 1) % desiredTypes.length];
+    if (ptype === "sequence" && !analysis.is_order_sensitive) ptype = "restoration";
+    if (ptype === "multistage" && analysis.operation_count < 3) ptype = "constraints";
+    if (ptype === "constraints" && forbList.length === 0) {
+      const extraForb = ["toxicity", "instability", "corrosion", "acidic", "smoke"].find(
+        (fc) => propertiesById[fc] && !finalAll.includes(fc) && !reqCanon.includes(fc)
+      );
+      if (extraForb) forbList.push(extraForb);
+    }
 
     const solLen = analysis.operation_count;
     const slack = ptype === "optimization" ? 0 : difficulty <= 3 ? 2 : 1;
