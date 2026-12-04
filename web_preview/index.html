@@ -9,136 +9,149 @@
   </head>
   <body>
     <div id="app" class="apothecary-shell">
-      <!-- Top Candlelit Ledger Bar -->
-      <header class="ledger-header">
-        <div class="brand-cluster">
-          <span class="candle-emblem" aria-hidden="true">🕯️</span>
-          <div>
-            <h1 id="hdr-title" class="brand-title">ALCHEMIX</h1>
-            <p id="hdr-subtitle" class="brand-sub">Лавка в Вересковом переулке</p>
-          </div>
+      <!-- Ultra-Compact Single-Row HUD Bar (fits 480x700 in ~38px height!) -->
+      <header class="slim-hud" id="slim-hud">
+        <div class="hud-brand" id="hud-brand" title="ALCHEMIX — Лавка в Вересковом переулке">
+          <span class="hud-candle" aria-hidden="true">🕯️</span>
+          <span class="hud-title-text">ALCHEMIX</span>
         </div>
 
-        <div class="meters-strip" id="meters-strip">
-          <div class="meter-pill meter-day" id="meter-day" title="День кампании и очередь у окошка">
-            <span class="meter-icon">🌙</span>
-            <span id="val-day">День 1/7 · Гость 1/3</span>
-          </div>
-          <div class="meter-pill meter-gold" id="meter-gold" title="Золотые монеты (вечерняя аренда лавки: 12 🪙)">
-            <span class="meter-icon">🪙</span>
-            <span id="val-gold">35</span>
-          </div>
-          <div class="meter-pill meter-rep" id="meter-rep" title="Репутация в квартале (0..100)">
-            <span class="meter-icon">★</span>
-            <span id="val-rep">50</span>
-          </div>
-          <div class="meter-pill meter-sus" id="meter-sus" title="Подозрение Городского Дозора (при 100% — арест!)">
-            <span class="meter-icon">👁</span>
-            <span id="val-sus">Дозор: 15%</span>
-            <span class="sus-mini-track"><span id="sus-mini-fill" class="sus-mini-fill"></span></span>
-          </div>
+        <div class="hud-meters" id="meters-strip">
+          <span class="hud-chip chip-day" id="meter-day" title="День и гость в очереди">
+            <span id="val-day">Д1·1/3</span>
+          </span>
+          <span class="hud-chip chip-gold" id="meter-gold" title="Золото в казне (вечерняя аренда лавки)">
+            🪙<b id="val-gold">35</b>
+          </span>
+          <span class="hud-chip chip-rep" id="meter-rep" title="Репутация (≥75 даёт +20% к оплате и скидку; при 0 — закрытие лавки!)">
+            ★<b id="val-rep">50</b>
+          </span>
+          <span class="hud-chip chip-sus" id="meter-sus" title="Подозрение Городского Дозора (при 100% — арест!)">
+            👁<b id="val-sus">15%</b>
+          </span>
+          <span class="hud-chip chip-strikes" id="meter-strikes" title="Выговоры Цеха за халтуру и срыв условий (3/3 — закрытие лавки!)">
+            ☠<b id="val-strikes">0/3</b>
+          </span>
         </div>
 
-        <div class="header-actions">
-          <button id="btn-open-grimoire" class="brass-btn" type="button">📖 Гримуар (0)</button>
-          <button id="btn-open-seed" class="brass-btn" type="button">🎲 Seed</button>
-          <button id="btn-sfx-toggle" class="brass-btn icon-only" type="button" title="Звуки мастерской">🔊</button>
-          <button id="btn-lang-toggle" class="brass-btn" type="button">RU</button>
+        <div class="hud-tools">
+          <button id="btn-open-bounties" class="hud-btn hud-btn-accent" type="button" title="Экспериментальные задания Гильдии">
+            ⚗️<span id="bounties-count-pill">2</span>
+          </button>
+          <button id="btn-open-grimoire" class="hud-btn" type="button" title="Гримуар рецептов и тайны Seed">
+            📖<span id="grimoire-count-pill">0</span>
+          </button>
+          <button id="btn-open-seed" class="hud-btn" type="button" title="Сменить мир (Seed)">🎲</button>
+          <button id="btn-sfx-toggle" class="hud-btn" type="button" title="Звуки мастерской">🔊</button>
+          <button id="btn-lang-toggle" class="hud-btn hud-lang" type="button" title="Язык / Language">RU</button>
         </div>
       </header>
 
-      <!-- Floating Reaction / Consequence Toast -->
+      <!-- Compact Floating Toast -->
       <div id="toast-area" class="toast-area" aria-live="polite"></div>
 
       <!-- DAY PHASE: Unified Shady Apothecary Workshop -->
       <main id="phase-day" class="workshop-grid">
-        <!-- Left Column: Shutter Visitor Window + Bubbling Cauldron -->
+        <!-- Left / Top Column: Visitor Window + Bubbling Cauldron -->
         <section class="stage-column">
-          <!-- Last Visitor Departure Echo -->
+          <!-- Last Visitor Departure Echo (compact dismissible bar) -->
           <div id="last-feedback-card" class="feedback-echo hidden"></div>
 
           <!-- Shuttered Counter Window -->
           <article class="shutter-card" id="visitor-card">
             <div class="shutter-top-bar">
-              <span id="vis-archetype-badge" class="archetype-tag">Посетитель</span>
-              <span id="vis-counter-badge" class="queue-tag">Гость 1 из 3</span>
+              <div class="shutter-tags-left" id="vis-tags-wrap">
+                <span id="vis-archetype-badge" class="archetype-tag">Посетитель</span>
+              </div>
+              <span id="vis-counter-badge" class="queue-tag">Гость 1/3</span>
             </div>
+
+            <!-- Dynamic Experimental Task Constraint Chips -->
+            <div id="vis-constraints-row" class="constraints-row hidden"></div>
 
             <div class="visitor-body">
               <div class="portrait-medallion" id="vis-portrait">🗝️</div>
               <div class="visitor-speech-wrap">
-                <h2 id="vis-name" class="visitor-name">Кривой Хорёк</h2>
+                <h2 id="vis-name" class="visitor-name">Хорёк</h2>
                 <blockquote id="vis-quote" class="parchment-quote"></blockquote>
               </div>
             </div>
 
-            <div class="deduction-strip">
-              <span class="deduction-icon">💡</span>
+            <details class="deduction-details" open>
+              <summary id="vis-hint-summary" class="deduction-summary">💡 Зацепка алхимика</summary>
               <p id="vis-hint" class="deduction-text"></p>
-            </div>
+            </details>
           </article>
 
           <!-- Live Copper Cauldron Workbench -->
           <article class="cauldron-card" id="cauldron-card">
             <div class="cauldron-header">
-              <div>
-                <h3 id="cauldron-title" class="section-heading">Медный котёл на углях</h3>
-                <p id="pot-step-trail" class="step-trail">Котёл пуст — выбери склянку на полке</p>
+              <div class="cauldron-title-wrap">
+                <h3 id="cauldron-title" class="section-heading">Котёл на углях</h3>
+                <p id="pot-step-trail" class="step-trail">Пусто — нажми на склянку</p>
               </div>
-              <div class="instability-box" id="instability-box" title="При 3 молниях котёл рванёт (+12% Подозрения Дозора)! Морозная соль охлаждает котёл.">
-                <span id="instability-label" class="instab-label">Нестабильность:</span>
+              <div class="instability-box" id="instability-box" title="При максимуме молний котёл взорвётся! Морозная соль охлаждает котёл.">
                 <span id="instability-pips" class="instab-pips">○ ○ ○</span>
               </div>
             </div>
 
             <div class="cauldron-stage-row">
               <div class="canvas-holder">
-                <canvas id="cauldron-canvas" width="240" height="210"></canvas>
+                <canvas id="cauldron-canvas" width="200" height="170"></canvas>
               </div>
 
               <div class="potion-readout">
                 <div id="potion-sensory" class="sensory-box">
-                  Котёл пуст и ждёт первой склянки.
+                  Котёл пуст — выбери склянку на полке.
                 </div>
                 <div id="potion-props-list" class="prop-badges-wrap"></div>
                 <div id="potion-verdict-hint" class="verdict-preview"></div>
               </div>
             </div>
 
+            <!-- Instant Guild Experimental Bounty Turn-In Button (appears when brew matches!) -->
+            <button id="btn-turnin-bounty" class="action-btn btn-bounty hidden" type="button">
+              ⚗️ Сдать опыт в Гильдию (+24 🪙)
+            </button>
+
             <div class="cauldron-actions">
               <button id="btn-serve" class="action-btn btn-serve" type="button" disabled>
-                🧪 Продать зелье гостю
+                🧪 Продать гостю
               </button>
               <button id="btn-dump" class="action-btn btn-dump" type="button" disabled>
-                🫗 Вылить в сток
+                🫗 Слить
               </button>
               <button id="btn-refuse" class="action-btn btn-refuse" type="button">
-                🚪 Выставить за дверь
+                🚪 Отказать
               </button>
             </div>
           </article>
         </section>
 
-        <!-- Right Column: Wooden Apothecary Bottle Shelves -->
+        <!-- Right / Bottom Column: Wooden Apothecary Bottle Shelves -->
         <section class="shelf-column">
           <div class="shelf-header-bar">
-            <div>
-              <h3 id="shelf-title" class="section-heading">Полки со склянками</h3>
-              <p id="litmus-indicator" class="litmus-sub">🔍 Лакмусовая капля на гостя: 1</p>
+            <div class="shelf-title-cluster">
+              <h3 id="shelf-title" class="section-heading">Склянки</h3>
+              <span id="litmus-indicator" class="litmus-pill" title="Бесплатные лакмусовые капли на этого гостя">🔍1</span>
             </div>
             <div class="shelf-filter-pills" id="shelf-filters">
               <button data-filter="all" class="filter-pill active" type="button">Все</button>
               <button data-filter="base" class="filter-pill" type="button">Основы</button>
-              <button data-filter="reagent" class="filter-pill" type="button">Реагенты</button>
-              <button data-filter="occult" class="filter-pill" type="button">Тайны Seed</button>
+              <button data-filter="reagent" class="filter-pill" type="button">Травы</button>
+              <button data-filter="occult" class="filter-pill" type="button">Seed</button>
             </div>
+          </div>
+
+          <div id="reaction-hover-preview" class="hover-preview-bar">
+            Нажми на склянку, чтобы влить 1 меру в котёл
           </div>
 
           <div id="shelves-container" class="shelves-scroll"></div>
         </section>
       </main>
 
-      <!-- NIGHT PHASE: Evening Gazette & Night Peddler Market -->
+      <!-- NIGHT PHASE: Evening Gazette, Guild Fines, Upgrades & Night Peddler -->
       <main id="phase-night" class="night-layout hidden">
         <section class="gazette-paper">
           <div class="gazette-masthead">
@@ -152,10 +165,13 @@
             <div id="night-rent-note" class="rent-callout"></div>
             <div class="night-cta-row">
               <button id="btn-bribe" class="action-btn btn-bribe" type="button">
-                🕵️ Подкупить патруль (-22% Дозора · 18 🪙)
+                🕵️ Подкуп патруля (-22% 👁 · 18 🪙)
+              </button>
+              <button id="btn-clear-strike" class="action-btn btn-bribe hidden" type="button">
+                ⚖️ Снять выговор Цеха (-1 ☠ · 20 🪙)
               </button>
               <button id="btn-next-day" class="action-btn btn-next-day" type="button">
-                🕯 Заплатить аренду (12 🪙) и открыть новый день →
+                🕯 Оплатить аренду и открыть новый день →
               </button>
             </div>
           </div>
@@ -164,16 +180,24 @@
         <section class="peddler-market">
           <div class="peddler-header">
             <div>
-              <h3 id="market-title" class="section-heading">Тележка ночного старьёвщика</h3>
-              <p id="market-sub" class="step-trail">Пополни опустевшие склянки перед рассветом</p>
+              <h3 id="upgrades-title" class="section-heading">Оборудование мастерской</h3>
+              <p id="upgrades-sub" class="step-trail">Постоянные улучшения на весь забег</p>
             </div>
             <span id="market-gold-badge" class="market-gold">🪙 35</span>
+          </div>
+          <div id="upgrades-grid" class="upgrades-grid"></div>
+
+          <div class="peddler-header" style="margin-top:6px;">
+            <div>
+              <h3 id="market-title" class="section-heading">Припасы старьёвщика</h3>
+              <p id="market-sub" class="step-trail">Пополни опустевшие склянки перед рассветом</p>
+            </div>
           </div>
           <div id="market-grid" class="market-grid"></div>
         </section>
       </main>
 
-      <!-- ENDING PHASE: Victory / Arrest / Debt -->
+      <!-- ENDING PHASE: Victory / Arrest / Debt / Reputation Shutdown -->
       <main id="phase-ending" class="ending-layout hidden">
         <div class="ending-scroll-card">
           <div id="ending-icon" class="ending-emblem">🏆</div>
@@ -183,7 +207,7 @@
           <div id="ending-chronicle" class="ending-chronicle"></div>
           <div class="ending-buttons">
             <button id="btn-endless" class="action-btn btn-serve" type="button">
-              ♾ Продолжить в бесконечном режиме
+              ♾ Бесконечный режим
             </button>
             <button id="btn-restart-run" class="action-btn btn-bribe" type="button">
               🎲 Начать новую лавку
@@ -192,12 +216,23 @@
         </div>
       </main>
 
+      <!-- Guild Experimental Bounties Modal -->
+      <aside id="bounties-drawer" class="drawer-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="grimoire-sheet">
+          <div class="grimoire-top">
+            <h2 id="bounties-heading">⚗️ Экспериментальные контракты Гильдии</h2>
+            <button id="btn-close-bounties" class="hud-btn" type="button">✕</button>
+          </div>
+          <div id="bounties-content" class="grimoire-body"></div>
+        </div>
+      </aside>
+
       <!-- Slide-Over Alchemist's Grimoire Drawer -->
       <aside id="grimoire-drawer" class="drawer-backdrop hidden" role="dialog" aria-modal="true">
         <div class="grimoire-sheet">
           <div class="grimoire-top">
             <h2 id="grimoire-heading">📖 Гримуар и памятка алхимика</h2>
-            <button id="btn-close-grimoire" class="brass-btn" type="button">✕ Закрыть</button>
+            <button id="btn-close-grimoire" class="hud-btn" type="button">✕</button>
           </div>
           <div id="grimoire-content" class="grimoire-body"></div>
         </div>
@@ -207,15 +242,15 @@
       <aside id="seed-modal" class="drawer-backdrop hidden" role="dialog" aria-modal="true">
         <div class="seed-dialog">
           <div class="grimoire-top">
-            <h2 id="seed-modal-title">🎲 Выбрать мир (Seed)</h2>
-            <button id="btn-close-seed" class="brass-btn" type="button">✕</button>
+            <h2 id="seed-modal-title">🎲 Мир лавки (Seed)</h2>
+            <button id="btn-close-seed" class="hud-btn" type="button">✕</button>
           </div>
           <p id="seed-modal-desc" class="seed-desc">
-            Обычные травы и кислоты подчиняются логике природы всегда, а вот свойства 4 Тайных реликвий и порядок гостей уникальны для каждого Seed!
+            Природные реакции неизменны, а тайные свойства 4 Оккультных реликвий, контракты Гильдии и очередь гостей генерируются по Seed.
           </p>
           <div class="seed-input-row">
             <input id="input-seed" type="text" class="seed-input" value="48291" maxlength="64" />
-            <button id="btn-random-seed" class="brass-btn" type="button">🎲 Случайный</button>
+            <button id="btn-random-seed" class="hud-btn" type="button">🎲 Случайный</button>
           </div>
           <div class="preset-row" id="preset-seeds-row"></div>
           <div id="seed-hash-readout" class="seed-hash"></div>

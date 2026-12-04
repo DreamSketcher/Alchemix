@@ -1,66 +1,68 @@
 import {
+  MixtureState,
+  ReactionRuleEngine,
   SeedGenerator,
   VisitorResolver,
   ShopEngine,
 } from "./engine.js";
 
-const STORAGE_KEY = "alchemix_shady_apothecary_v3";
+const STORAGE_KEY = "alchemix_shady_apothecary_v4";
 
 const ARCHETYPE_LABELS = {
   ru: {
-    thief: "Ночной взломщик",
-    innkeeper: "Трактирщик",
-    guard: "Городской Дозор",
-    noble: "Благородный дом",
+    thief: "Взломщик",
+    innkeeper: "Трактир",
+    guard: "Дозор",
+    noble: "Знать",
     smuggler: "Контрабанда",
-    witch: "Ведьмовской круг",
-    monk: "Служитель обители",
-    artisan: "Мастеровой цех",
-    inquisitor: "Ревизор Инквизиции",
-    commoner: "Житель квартала",
-    artist: "Сцена и ярмарка",
-    doctor: "Чумной лазарет",
+    witch: "Ложа",
+    monk: "Обитель",
+    artisan: "Цех",
+    inquisitor: "Ревизор",
+    commoner: "Квартал",
+    artist: "Сцена",
+    doctor: "Лазарет",
   },
   en: {
-    thief: "Night Burglar",
+    thief: "Burglar",
     innkeeper: "Innkeeper",
-    guard: "City Watch",
-    noble: "Noble House",
-    smuggler: "Contraband",
+    guard: "Watch",
+    noble: "Nobility",
+    smuggler: "Smuggler",
     witch: "Coven",
-    monk: "Abbey Scribe",
-    artisan: "Guild Artisan",
-    inquisitor: "Inquisition Auditor",
+    monk: "Abbey",
+    artisan: "Guild",
+    inquisitor: "Auditor",
     commoner: "Townsfolk",
-    artist: "Stage & Fair",
-    doctor: "Plague Ward",
+    artist: "Stage",
+    doctor: "Infirmary",
   },
 };
 
 const NATURAL_CHEATSHEET = {
   ru: [
-    "💧 Родниковая вода → затем 🔥 Уголь саламандры = 🌫 Густой туман (а если плеснуть воду в уже горящий жар/пламя — повалит 💨 Едкий дым!)",
-    "🛢 Каменное масло + 🔥 Уголь саламандры = 🔥 Жидкое пламя",
-    "🧪 Купорос + ⚙️ Железная окалина = 🧪 Коррозия (съедает замки и железо)",
-    "💧 Родниковая вода + 🌋 Чёрная сера = 🧪 Едкость + 💨 Дым (а ❄️ Морозная соль очищает Дым и гасит Нестабильность котла!)",
-    "🍯 Дикий мёд + ❄️ Морозная соль = 💎 Очищение (нейтрализует Яд и Кислоту)",
-    "🍷 Виноградный спирт + 🌿 Сон-трава = 🌀 Забвение (стирает недавнюю память)",
-    "🍄 Бледная поганка + 🌿 Сон-трава = 💀 Мнимая смерть (убирает смертельный Яд, оставляя летаргию!)",
-    "🌫 Туман + ✨ Светлячковая пыль + ❄️ Морозная соль = 👤 Незримость (гасит предательское свечение!)",
-    "🍷 Виноградный спирт + 🍯 Дикий мёд + ✨ Светлячковая пыль = 👁 Сыворотка правды",
-    "🛢 Каменное масло + ⚙️ Железная окалина + ✨ Светлячковая пыль = 🪙 Ложное золото",
+    "💧 Вода → затем 🔥 Уголь = 🌫 Густой туман (0 примесей! А вода поверх жара = 💨 Едкий дым)",
+    "🛢 Масло + 🔥 Уголь = 🔥 Жидкое пламя",
+    "🧪 Купорос + ⚙️ Железо = 🧪 Коррозия (эталонно чисто, 0 примесей!)",
+    "💧 Вода + 🌋 Сера = 🧪 Едкость + 💨 Дым (а ❄️ Морозная соль убирает Дым в Кристалл и гасит ⚡!)",
+    "🍯 Мёд + ❄️ Морозная соль = 💎 Очищение (снимает Яд и Кислоту)",
+    "🍷 Спирт + 🌿 Сон-трава = 🌀 Забвение (0 примесей!)",
+    "🍄 Поганка + 🌿 Сон-трава = 💀 Мнимая смерть (убирает смертельный Яд!)",
+    "🌫 Туман + ✨ Светлячки + ❄️ Морозная соль = 👤 Незримость (гасит Свечение!)",
+    "🍷 Спирт + 🍯 Мёд + ✨ Светлячки = 👁 Сыворотка правды",
+    "🛢 Масло + ⚙️ Железо + ✨ Светлячки = 🪙 Ложное золото",
   ],
   en: [
-    "💧 Spring Water → then 🔥 Salamander Coal = 🌫 Dense Mist (pouring water onto active Heat/Blaze erupts into 💨 Acrid Smoke!)",
-    "🛢 Rock Oil + 🔥 Salamander Coal = 🔥 Liquid Blaze",
-    "🧪 Vitriol + ⚙️ Iron Scale = 🧪 Corrosion (eats iron locks)",
-    "💧 Spring Water + 🌋 Black Sulfur = 🧪 Acid + 💨 Smoke (❄️ Frost Salt clears Smoke & lowers Cauldron Instability!)",
-    "🍯 Wild Honey + ❄️ Frost Salt = 💎 Purification (cleanses Poison & Acid)",
-    "🍷 Grape Spirit + 🌿 Dreamleaf = 🌀 Oblivion (wipes recent memory)",
-    "🍄 Pale Toadstool + 🌿 Dreamleaf = 💀 Feigned Death (neutralizes raw Poison into Lethargy!)",
-    "🌫 Mist + ✨ Firefly Dust + ❄️ Frost Salt = 👤 Invisibility (quenches visible Glow!)",
-    "🍷 Grape Spirit + 🍯 Wild Honey + ✨ Firefly Dust = 👁 Truth Serum",
-    "🛢 Rock Oil + ⚙️ Iron Scale + ✨ Firefly Dust = 🪙 Fool's Gold",
+    "💧 Water → then 🔥 Coal = 🌫 Dense Mist (0 extras! Pouring water onto active heat = 💨 Smoke)",
+    "🛢 Oil + 🔥 Coal = 🔥 Liquid Blaze",
+    "🧪 Vitriol + ⚙️ Iron = 🧪 Corrosion (pure 0 extras!)",
+    "💧 Water + 🌋 Sulfur = 🧪 Acid + 💨 Smoke (❄️ Frost Salt clears Smoke -> Crystal & cools ⚡!)",
+    "🍯 Honey + ❄️ Frost Salt = 💎 Purification (cleanses Poison & Acid)",
+    "🍷 Spirit + 🌿 Dreamleaf = 🌀 Oblivion (0 extras!)",
+    "🍄 Toadstool + 🌿 Dreamleaf = 💀 Feigned Death (neutralizes lethal Poison!)",
+    "🌫 Mist + ✨ Firefly + ❄️ Frost Salt = 👤 Invisibility (quenches Glow!)",
+    "🍷 Spirit + 🍯 Honey + ✨ Firefly = 👁 Truth Serum",
+    "🛢 Oil + ⚙️ Iron + ✨ Firefly = 🪙 Fool's Gold",
   ],
 };
 
@@ -72,7 +74,6 @@ let sfxEnabled = true;
 let audioCtx = null;
 let toastTimer = null;
 
-// Procedural WebAudio synthesizer for tactile workshop feedback (zero external files)
 function playSfx(kind) {
   if (!sfxEnabled) return;
   try {
@@ -90,39 +91,39 @@ function playSfx(kind) {
 
     if (kind === "pour") {
       osc.type = "sine";
-      osc.frequency.setValueAtTime(320, now);
-      osc.frequency.exponentialRampToValueAtTime(540, now + 0.11);
-      gain.gain.setValueAtTime(0.08, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.frequency.setValueAtTime(330, now);
+      osc.frequency.exponentialRampToValueAtTime(550, now + 0.1);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
       osc.start(now);
-      osc.stop(now + 0.15);
+      osc.stop(now + 0.14);
     } else if (kind === "react") {
       osc.type = "triangle";
       osc.frequency.setValueAtTime(520, now);
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.22);
-      gain.gain.setValueAtTime(0.11, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.frequency.exponentialRampToValueAtTime(900, now + 0.2);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
       osc.start(now);
-      osc.stop(now + 0.26);
+      osc.stop(now + 0.24);
     } else if (kind === "coin") {
       osc.type = "sine";
       osc.frequency.setValueAtTime(980, now);
-      osc.frequency.setValueAtTime(1318, now + 0.07);
-      gain.gain.setValueAtTime(0.09, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.frequency.setValueAtTime(1318, now + 0.06);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
       osc.start(now);
-      osc.stop(now + 0.25);
+      osc.stop(now + 0.23);
     } else if (kind === "boom") {
       osc.type = "sawtooth";
-      osc.frequency.setValueAtTime(150, now);
-      osc.frequency.exponentialRampToValueAtTime(38, now + 0.38);
-      gain.gain.setValueAtTime(0.16, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+      osc.frequency.setValueAtTime(145, now);
+      osc.frequency.exponentialRampToValueAtTime(36, now + 0.36);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.38);
       osc.start(now);
-      osc.stop(now + 0.42);
+      osc.stop(now + 0.4);
     }
   } catch (_e) {
-    // Ignore autoplay restrictions
+    // Ignore autoplay policy
   }
 }
 
@@ -133,7 +134,7 @@ function showToast(msg, isDanger = false) {
   if (toastTimer) clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     host.innerHTML = "";
-  }, 4200);
+  }, 3800);
 }
 
 function propName(pid) {
@@ -153,13 +154,14 @@ function saveToStorage() {
     const payload = { ...shop.serialize(), locale, sfxEnabled };
     localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
   } catch (_e) {
-    // Ignore storage quota errors
+    // Ignore storage quota
   }
 }
 
 function loadFromStorage() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw =
+      localStorage.getItem(STORAGE_KEY) || localStorage.getItem("alchemix_shady_apothecary_v3");
     if (!raw) return false;
     const parsed = JSON.parse(raw);
     if (parsed.locale === "en" || parsed.locale === "ru") locale = parsed.locale;
@@ -191,7 +193,6 @@ async function loadCatalogs() {
     propertiesList: propsDoc.properties || [],
     propertiesById,
     ingredientsList: ingsDoc.ingredients || [],
-    ingredientCategories: ingsDoc.categories || {},
     ingredientsById,
     visitorsList: visitorsDoc.visitors || [],
     balance,
@@ -208,7 +209,7 @@ function t(key, params = {}) {
 }
 
 function renderAll() {
-  renderHeader();
+  renderSlimHeader();
   const phase = shop.phase;
   document.getElementById("phase-day").classList.toggle("hidden", phase !== "day");
   document.getElementById("phase-night").classList.toggle("hidden", phase !== "night");
@@ -226,119 +227,115 @@ function renderAll() {
   }
 }
 
-function renderHeader() {
-  document.getElementById("hdr-subtitle").textContent =
-    locale === "ru"
-      ? `Лавка в Вересковом переулке · Seed: ${shop.world.seed}`
-      : `Heather Alley Apothecary · Seed: ${shop.world.seed}`;
-
+function renderSlimHeader() {
   const vp = shop.getVisitorProgress();
-  const dayText =
-    locale === "ru"
-      ? `День ${shop.day}${shop.endlessMode ? " (∞)" : "/7"} · ${
-          shop.phase === "day" ? `Гость ${vp.current}/${vp.total}` : "Вечер"
-        }`
-      : `Day ${shop.day}${shop.endlessMode ? " (∞)" : "/7"} · ${
-          shop.phase === "day" ? `Visitor ${vp.current}/${vp.total}` : "Night"
-        }`;
-  document.getElementById("val-day").textContent = dayText;
-  document.getElementById("val-gold").textContent = `${shop.gold} 🪙`;
-  document.getElementById("val-rep").textContent =
-    locale === "ru" ? `Репутация: ${shop.reputation}` : `Rep: ${shop.reputation}`;
-  document.getElementById("val-sus").textContent =
-    locale === "ru" ? `Дозор: ${shop.suspicion}%` : `Watch: ${shop.suspicion}%`;
+  const dayCap = shop.endlessMode ? "∞" : "7";
+  const prefix = locale === "ru" ? "Д" : "D";
+  document.getElementById("val-day").textContent =
+    shop.phase === "day"
+      ? `${prefix}${shop.day}/${dayCap}·${vp.current}/${vp.total}`
+      : `${prefix}${shop.day}/${dayCap}·🌙`;
 
-  const susFill = document.getElementById("sus-mini-fill");
-  susFill.style.width = `${Math.min(100, Math.max(0, shop.suspicion))}%`;
+  document.getElementById("val-gold").textContent = String(shop.gold);
+  document.getElementById("val-rep").textContent = String(shop.reputation);
+  document.getElementById("meter-rep").classList.toggle("rep-low", shop.reputation <= 25);
+
+  document.getElementById("val-sus").textContent = `${shop.suspicion}%`;
   document.getElementById("meter-sus").classList.toggle("danger-pulse", shop.suspicion >= 65);
 
+  const maxSt = Number(catalogs.balance?.shop?.max_strikes || 3);
+  document.getElementById("val-strikes").textContent = `${shop.strikes}/${maxSt}`;
+  const stChip = document.getElementById("meter-strikes");
+  stChip.classList.toggle("has-strike", shop.strikes > 0);
+  stChip.classList.toggle("danger-pulse", shop.strikes >= maxSt - 1);
+
+  const activeBounties = shop.dailyBounties.filter((b) => !b.completed).length;
+  document.getElementById("bounties-count-pill").textContent = String(activeBounties);
+
   const recCount = shop.discoveredRecipes.length + Object.keys(shop.revealedOccult).length;
-  document.getElementById("btn-open-grimoire").textContent =
-    locale === "ru" ? `📖 Гримуар (${recCount})` : `📖 Grimoire (${recCount})`;
+  document.getElementById("grimoire-count-pill").textContent = String(recCount);
+
   document.getElementById("btn-sfx-toggle").textContent = sfxEnabled ? "🔊" : "🔇";
   document.getElementById("btn-lang-toggle").textContent = locale.toUpperCase();
+  document.getElementById("hud-brand").title = `ALCHEMIX · Seed: ${shop.world.seed}`;
 }
 
 function renderDayWorkshop() {
-  // 1. Last visitor departure echo
+  // 1. Compact Departure Echo
   const echoEl = document.getElementById("last-feedback-card");
   const fb = shop.lastVisitorFeedback;
   if (fb) {
     echoEl.className = `feedback-echo outcome-${fb.outcome}`;
     const vName = fb[`visitor_name_${locale}`] || fb.visitor_name_ru;
     const vReply = fb[`reply_${locale}`] || fb.reply_ru;
-    const badgeMap = {
-      twist: locale === "ru" ? "✨ ХИТРОСТЬ МАСТЕРА!" : "✨ MASTER TWIST!",
-      clean: locale === "ru" ? "✓ Чистая сделка" : "✓ Clean Deal",
-      tainted: locale === "ru" ? "⚠️ С побочным эффектом!" : "⚠️ Tainted Brew!",
-      wrong: locale === "ru" ? "✕ Скандал у прилавка" : "✕ Botched Brew",
-      refuse: locale === "ru" ? "🚪 Отказ" : "🚪 Turned Away",
-    };
-    const giftNote = fb.gift_ingredient
-      ? locale === "ru"
-        ? ` · 🎁 Подарок: ${ingName(fb.gift_ingredient)}!`
-        : ` · 🎁 Gift: ${ingName(fb.gift_ingredient)}!`
-      : "";
+    let deltaText = fb.pay > 0 ? `+${fb.pay} 🪙` : "0 🪙";
+    if (fb.fine > 0) deltaText = `-${fb.fine} 🪙 · +1 ☠`;
+    if (fb.confiscated_ingredient) {
+      deltaText += ` (-1 ${ingName(fb.confiscated_ingredient)})`;
+    }
+    if (fb.gift_ingredient) {
+      deltaText += ` · 🎁 ${ingName(fb.gift_ingredient)}`;
+    }
     echoEl.innerHTML = `
-      <div>
-        <strong>${fb.portrait} ${vName} — ${badgeMap[fb.outcome] || ""}</strong>
-        <div>${vReply}</div>
+      <div style="min-width:0;">
+        <strong>${fb.portrait} ${vName}:</strong> ${vReply}
       </div>
-      <div style="white-space:nowrap;font-weight:700;color:var(--brass-bright);">
-        ${fb.pay > 0 ? `+${fb.pay} 🪙` : "0 🪙"}${giftNote}
-      </div>
+      <div style="white-space:nowrap;font-weight:700;color:${
+        fb.fine > 0 ? "#fca5a5" : "var(--brass-bright)"
+      }">${deltaText}</div>
     `;
   } else {
     echoEl.classList.add("hidden");
   }
 
-  // 2. Current visitor at the shutter
+  // 2. Current Visitor & Experimental Constraints
   const vis = shop.getCurrentVisitor();
   if (vis) {
     const vp = shop.getVisitorProgress();
-    const archLabel =
+    document.getElementById("vis-archetype-badge").textContent =
       ARCHETYPE_LABELS[locale]?.[vis.archetype] || vis.archetype || "Visitor";
-    document.getElementById("vis-archetype-badge").textContent = archLabel;
     document.getElementById("vis-counter-badge").textContent =
       locale === "ru"
-        ? `Гость ${vp.current} из ${vp.total} · до ~${vis.base_pay} 🪙`
-        : `Visitor ${vp.current} of ${vp.total} · ~${vis.base_pay} 🪙`;
+        ? `Гость ${vp.current}/${vp.total} · ~${vis.base_pay} 🪙`
+        : `Guest ${vp.current}/${vp.total} · ~${vis.base_pay} 🪙`;
     document.getElementById("vis-portrait").textContent = vis.portrait || "🧪";
-    document.getElementById("vis-name").textContent =
-      vis[`name_${locale}`] || vis.name_ru;
-    document.getElementById("vis-quote").textContent =
-      vis[`quote_${locale}`] || vis.quote_ru;
-    document.getElementById("vis-hint").textContent =
-      vis[`hint_${locale}`] || vis.hint_ru;
+    document.getElementById("vis-name").textContent = vis[`name_${locale}`] || vis.name_ru;
+    document.getElementById("vis-quote").textContent = vis[`quote_${locale}`] || vis.quote_ru;
+    document.getElementById("vis-hint-summary").textContent =
+      locale === "ru" ? "💡 Зацепка и возможная хитрость" : "💡 Clue & Master Twist";
+    document.getElementById("vis-hint").textContent = vis[`hint_${locale}`] || vis.hint_ru;
+
+    const chips = VisitorResolver.describeTaskChips(vis, catalogs.ingredientsById, locale);
+    const cRow = document.getElementById("vis-constraints-row");
+    if (chips.length > 0) {
+      cRow.classList.remove("hidden");
+      cRow.innerHTML = chips.map((c) => `<span class="constraint-chip">${c}</span>`).join("");
+    } else {
+      cRow.classList.add("hidden");
+      cRow.innerHTML = "";
+    }
   }
 
-  // 3. Cauldron readout & buttons
+  // 3. Cauldron Readout
   document.getElementById("cauldron-title").textContent =
-    locale === "ru" ? "Медный котёл на углях" : "Copper Cauldron over Coals";
-  document.getElementById("instability-label").textContent =
-    locale === "ru" ? "Нестабильность:" : "Instability:";
-
-  const pips = [0, 1, 2]
-    .map((idx) => (idx < shop.potInstability ? "⚡" : "○"))
-    .join(" ");
+    locale === "ru" ? "Медный котёл" : "Copper Cauldron";
+  const maxInstab = shop.getExplosionThreshold();
+  const pips = Array.from({ length: maxInstab }, (_, idx) =>
+    idx < shop.potInstability ? "⚡" : "○"
+  ).join(" ");
   document.getElementById("instability-pips").textContent = pips;
   document
     .getElementById("instability-box")
-    .classList.toggle("instab-warn", shop.potInstability >= 2);
+    .classList.toggle("instab-warn", shop.potInstability >= maxInstab - 1);
 
   if (shop.potIngredients.length === 0) {
     document.getElementById("pot-step-trail").textContent =
-      locale === "ru"
-        ? "Шаги (0/5): котёл пуст — нажми на склянку справа, чтобы плеснуть в котёл"
-        : "Steps (0/5): cauldron empty — click any bottle on the shelf to pour";
+      locale === "ru" ? "Шаги: 0/5" : "Steps: 0/5";
   } else {
-    const names = shop.potIngredients
+    const icons = shop.potIngredients
       .map((id) => `${catalogs.ingredientsById[id]?.icon || "•"} ${ingName(id)}`)
       .join(" → ");
-    document.getElementById("pot-step-trail").textContent =
-      locale === "ru"
-        ? `В котле (${shop.potIngredients.length}/5): ${names}`
-        : `In pot (${shop.potIngredients.length}/5): ${names}`;
+    document.getElementById("pot-step-trail").textContent = `(${shop.potIngredients.length}/5) ${icons}`;
   }
 
   document.getElementById("potion-sensory").textContent =
@@ -355,44 +352,64 @@ function renderDayWorkshop() {
     const chip = document.createElement("span");
     chip.className = "prop-chip";
     chip.style.borderColor = pMeta.color || "#d4a445";
-    chip.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:${
+    chip.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${
       pMeta.color || "#d4a445"
     }"></span>${propName(pid)}`;
     propsWrap.appendChild(chip);
   }
 
-  // Subtle alchemist's intuition preview of how the brew looks for this customer
+  // Live Verdict & Penalty Warning
   const verdictEl = document.getElementById("potion-verdict-hint");
   verdictEl.className = "verdict-preview";
   if (vis && shop.potIngredients.length > 0) {
-    const preview = VisitorResolver.evaluatePotionForVisitor(vis, shop.potState.properties);
+    const preview = VisitorResolver.evaluatePotionForVisitor(
+      vis,
+      shop.potState.properties,
+      shop.potIngredients
+    );
     if (preview.outcome === "twist") {
       verdictEl.classList.add("v-twist");
       verdictEl.textContent =
         locale === "ru"
-          ? "✨ Глаз мастера: в котле готов ХИТРЫЙ ПОВОРОТ заказа!"
-          : "✨ Master's Eye: this brew triggers a clever TWIST!";
+          ? "✨ ХИТРОСТЬ МАСТЕРА готова к подаче!"
+          : "✨ MASTER TWIST ready to serve!";
     } else if (preview.outcome === "clean") {
       verdictEl.classList.add("v-clean");
       verdictEl.textContent =
         locale === "ru"
-          ? "✓ Чистый состав: гость получит ровно то, о чём просил, без дурных примесей."
-          : "✓ Pure draught: fulfills the request cleanly with zero unwanted side effects.";
+          ? "✓ Чистая формула — все условия соблюдены."
+          : "✓ Clean formula — all conditions met.";
     } else if (preview.outcome === "tainted") {
       verdictEl.classList.add("v-tainted");
       const badNames = preview.tainted_by.map((p) => propName(p)).join(", ");
       verdictEl.textContent =
         locale === "ru"
-          ? `⚠️ Осторожно: заказ выполнен, но в зелье осталась опасная примесь (${badNames})!`
-          : `⚠️ Warning: core effect ready, but tainted by side effect (${badNames})!`;
+          ? `⚠️ Примесь (${badNames}): урезанная плата и скандал в газете!`
+          : `⚠️ Impurity (${badNames}): reduced pay & Gazette scandal!`;
     } else {
+      verdictEl.classList.add("v-danger");
+      const estFine = preview.fine + (shop.day > 2 ? (shop.day - 2) * 2 : 0);
       verdictEl.textContent =
         locale === "ru"
-          ? "Пока не хватает нужного свойства заказа — добавь реагент или слей в сток."
-          : "Missing the requested effect — add a reagent or drain the pot.";
+          ? `⛔ Не сдавай так: штраф -${estFine} 🪙, -18 ★, +16% 👁 и выговор ☠!`
+          : `⛔ Do not serve yet: -${estFine} 🪙 fine, -18 ★, +16% 👁 & +1 ☠ strike!`;
     }
   } else {
     verdictEl.textContent = "";
+  }
+
+  // Guild Experimental Bounty Instant Turn-In Button
+  const matchedBounty = shop.getMatchingGuildBounty();
+  const btyBtn = document.getElementById("btn-turnin-bounty");
+  if (matchedBounty) {
+    btyBtn.classList.remove("hidden");
+    const bTitle = matchedBounty[`title_${locale}`] || matchedBounty.title_ru;
+    btyBtn.textContent =
+      locale === "ru"
+        ? `⚗️ Сдать в Гильдию: «${bTitle}» (+${matchedBounty.reward_gold} 🪙)`
+        : `⚗️ Submit Guild Assay: "${bTitle}" (+${matchedBounty.reward_gold} 🪙)`;
+  } else {
+    btyBtn.classList.add("hidden");
   }
 
   const serveBtn = document.getElementById("btn-serve");
@@ -404,52 +421,92 @@ function renderDayWorkshop() {
   dumpBtn.textContent = t("btn_dump");
   refuseBtn.textContent = t("btn_refuse");
 
-  // 4. Shelves
-  renderBottleShelves();
+  renderBottleShelves(vis);
 }
 
-function renderBottleShelves() {
+function previewHoverReaction(ingId) {
+  const bar = document.getElementById("reaction-hover-preview");
+  if (!bar) return;
+  const meta = catalogs.ingredientsById[ingId];
+  if (!meta) return;
+
+  if (shop.potIngredients.length === 0) {
+    const pNames = meta.is_occult && !shop.revealedOccult[ingId]
+      ? t("occult_unknown")
+      : (meta.properties || []).map((p) => propName(p)).join(", ");
+    bar.textContent =
+      locale === "ru"
+        ? `${meta.icon} ${ingName(ingId)} → создаст основу: ${pNames}`
+        : `${meta.icon} ${ingName(ingId)} → starts base: ${pNames}`;
+    return;
+  }
+
+  if (meta.is_occult && !shop.revealedOccult[ingId]) {
+    bar.textContent =
+      locale === "ru"
+        ? `🔮 ${ingName(ingId)}: неизвестная реакция Seed — проверь лакмусом или рискни!`
+        : `🔮 ${ingName(ingId)}: unknown Seed reaction — use Litmus or take the risk!`;
+    return;
+  }
+
+  const sim = ReactionRuleEngine.applyStep(
+    shop.potState,
+    ingId,
+    catalogs.ingredientsById,
+    shop.world.rules,
+    6
+  );
+  if (!sim.ok) {
+    bar.textContent =
+      locale === "ru"
+        ? `💥 ОПАСНО: добавление «${ingName(ingId)}» перегрузит и взорвёт котёл!`
+        : `💥 DANGER: adding "${ingName(ingId)}" will overflow and explode the pot!`;
+    return;
+  }
+  const nextVol =
+    shop.potInstability +
+    Number(meta.volatile || 0) +
+    (sim.state.hasProperty("blaze") && !shop.potState.hasProperty("blaze") ? 1 : 0);
+  if (nextVol >= shop.getExplosionThreshold()) {
+    bar.textContent =
+      locale === "ru"
+        ? `💥 ВЗРЫВООПАСНО (${nextVol}/${shop.getExplosionThreshold()} ⚡): сначала остуди котёл Морозной солью!`
+        : `💥 EXPLOSION RISK (${nextVol}/${shop.getExplosionThreshold()} ⚡): cool the pot with Frost Salt first!`;
+    return;
+  }
+  const resProps = sim.state.properties.map((p) => propName(p)).join(", ");
+  bar.textContent =
+    sim.transitions.length > 0
+      ? locale === "ru"
+        ? `✨ Реакция с «${ingName(ingId)}» → в котле будет: ${resProps}`
+        : `✨ Reaction with "${ingName(ingId)}" → yields: ${resProps}`
+      : locale === "ru"
+      ? `+ «${ingName(ingId)}» → в котле будет: ${resProps}`
+      : `+ "${ingName(ingId)}" → pot becomes: ${resProps}`;
+}
+
+function renderBottleShelves(vis) {
   document.getElementById("shelf-title").textContent = t("shelf_title");
-  document.getElementById("litmus-indicator").textContent =
-    locale === "ru"
-      ? `🔍 Бесплатная проба лакмусом для Тайн Seed: ${shop.testDropsLeft}`
-      : `🔍 Free Litmus Test Drop for Seed Relics: ${shop.testDropsLeft}`;
+  document.getElementById("litmus-indicator").textContent = `🔍${shop.testDropsLeft}`;
 
   const filterLabels =
     locale === "ru"
-      ? { all: "Все (16)", base: "Основы", reagent: "Реагенты", occult: "Тайны Seed" }
-      : { all: "All (16)", base: "Bases", reagent: "Reagents", occult: "Seed Relics" };
+      ? { all: "Все", base: "Основы", reagent: "Травы", occult: "Seed" }
+      : { all: "All", base: "Bases", reagent: "Herbs", occult: "Seed" };
   document.querySelectorAll("#shelf-filters .filter-pill").forEach((btn) => {
     const f = btn.dataset.filter;
     btn.textContent = filterLabels[f] || f;
     btn.classList.toggle("active", f === shelfFilter);
   });
 
+  const bannedSet = new Set(vis?.banned_ingredients || []);
   const container = document.getElementById("shelves-container");
   container.innerHTML = "";
 
   const groups = [
-    {
-      id: "base",
-      title:
-        locale === "ru"
-          ? "Полка I — Жидкие основы"
-          : "Shelf I — Liquid Bases",
-    },
-    {
-      id: "reagent",
-      title:
-        locale === "ru"
-          ? "Полка II — Травы, соли и минералы"
-          : "Shelf II — Herbs, Salts & Minerals",
-    },
-    {
-      id: "occult",
-      title:
-        locale === "ru"
-          ? "Полка III — Тайные реликвии этого мира (Seed)"
-          : "Shelf III — Occult Relics of this Seed",
-    },
+    { id: "base", title: t("shelf_bases") },
+    { id: "reagent", title: t("shelf_reagents") },
+    { id: "occult", title: t("shelf_occult") },
   ];
 
   for (const grp of groups) {
@@ -468,26 +525,31 @@ function renderBottleShelves() {
       const qty = shop.stockById[ing.id] || 0;
       const isOcc = Boolean(ing.is_occult);
       const isKnownOcc = Boolean(shop.revealedOccult[ing.id]);
+      const isBanned = bannedSet.has(ing.id);
+
       const card = document.createElement("div");
       card.className = `bottle-card ${isOcc ? "bottle-occult" : ""} ${
-        qty <= 0 ? "bottle-empty" : ""
-      }`;
+        isBanned ? "bottle-banned" : ""
+      } ${qty <= 0 ? "bottle-empty" : ""}`;
+      card.title = ing[`description_${locale}`] || ing.description_ru;
 
       let propsHtml = "";
+      if (isBanned) {
+        propsHtml += `<span class="mini-vol hot">🚫 ${
+          locale === "ru" ? "Запрет!" : "Banned!"
+        }</span>`;
+      }
       if (isOcc && !isKnownOcc) {
-        propsHtml = `<span class="mini-prop" style="border-left-color:#c084fc;color:#e9d5ff;">${t(
+        propsHtml += `<span class="mini-prop" style="border-left-color:#c084fc;color:#e9d5ff;">${t(
           "occult_unknown"
         )}</span>`;
       } else if (isOcc && isKnownOcc) {
         const sec = shop.world.occult_secrets[ing.id] || {};
-        propsHtml = `
-          <span class="mini-prop" style="border-left-color:#c084fc;color:#f3e8ff;">
-            ${propName(sec.trigger_property)} → <strong>${propName(sec.gift_property)}</strong>
-          </span>
-          <span class="mini-prop">+${propName(sec.solo_property)}</span>
-        `;
+        propsHtml += `<span class="mini-prop" style="border-left-color:#c084fc;color:#f3e8ff;">${propName(
+          sec.trigger_property
+        )}→<b>${propName(sec.gift_property)}</b></span>`;
       } else {
-        propsHtml = (ing.properties || [])
+        propsHtml += (ing.properties || [])
           .map((pid) => {
             const col = catalogs.propertiesById[pid]?.color || "#d4a445";
             return `<span class="mini-prop" style="border-left-color:${col}">${propName(
@@ -498,9 +560,9 @@ function renderBottleShelves() {
       }
 
       if (ing.volatile > 0) {
-        propsHtml += `<span class="mini-vol hot" title="Повышает нестабильность котла">⚡+${ing.volatile}</span>`;
+        propsHtml += `<span class="mini-vol hot">⚡+${ing.volatile}</span>`;
       } else if (ing.volatile < 0) {
-        propsHtml += `<span class="mini-vol cool" title="Успокаивает котёл">❄️${ing.volatile}</span>`;
+        propsHtml += `<span class="mini-vol cool">❄️${ing.volatile}</span>`;
       }
 
       card.innerHTML = `
@@ -512,9 +574,9 @@ function renderBottleShelves() {
           <span class="stock-badge ${qty <= 0 ? "zero" : ""}">×${qty}</span>
         </div>
         <div class="bottle-props-line">${propsHtml}</div>
-        <div class="bottle-desc">${ing[`description_${locale}`] || ing.description_ru}</div>
       `;
 
+      card.addEventListener("mouseenter", () => previewHoverReaction(ing.id));
       card.addEventListener("click", () => handlePourIngredient(ing.id));
 
       if (isOcc && !isKnownOcc && shop.testDropsLeft > 0) {
@@ -522,9 +584,7 @@ function renderBottleShelves() {
         litBtn.type = "button";
         litBtn.className = "litmus-mini-btn";
         litBtn.textContent =
-          locale === "ru"
-            ? "🔍 Раскрыть тайну лакмусом (бесплатно)"
-            : "🔍 Reveal with Litmus Drop (free)";
+          locale === "ru" ? "🔍 Проба лакмусом (бесплатно)" : "🔍 Free Litmus Reveal";
         litBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
           const res = shop.testOccultWithLitmus(ing.id);
@@ -532,12 +592,12 @@ function renderBottleShelves() {
             playSfx("react");
             showToast(
               locale === "ru"
-                ? `🔮 Тайна раскрыта: ${ingName(ing.id)} превращает «${propName(
-                    res.secret.trigger_property
-                  )}» в «${propName(res.secret.gift_property)}»!`
-                : `🔮 Secret revealed: ${ingName(ing.id)} transmutes ${propName(
-                    res.secret.trigger_property
-                  )} into ${propName(res.secret.gift_property)}!`
+                ? `🔮 ${ingName(ing.id)}: ${propName(res.secret.trigger_property)} → ${propName(
+                    res.secret.gift_property
+                  )}!`
+                : `🔮 ${ingName(ing.id)}: ${propName(res.secret.trigger_property)} → ${propName(
+                    res.secret.gift_property
+                  )}!`
             );
             saveToStorage();
             renderAll();
@@ -560,15 +620,13 @@ function handlePourIngredient(ingId) {
     if (res.error === "out_of_stock") {
       showToast(
         locale === "ru"
-          ? "Склянка пуста! Вечером загляни к ночному старьёвщику."
-          : "Out of stock! Restock from the Night Peddler after dusk.",
+          ? "Склянка пуста! Пополни у старьёвщика вечером."
+          : "Phial empty! Restock at night.",
         true
       );
     } else if (res.error === "pot_full") {
       showToast(
-        locale === "ru"
-          ? "В котле уже 5 мер — отдай флакон гостю или вылей в сток!"
-          : "Cauldron holds 5 measures max — serve or drain!",
+        locale === "ru" ? "Котёл полон (5/5)!" : "Cauldron full (5/5)!",
         true
       );
     }
@@ -581,29 +639,21 @@ function handlePourIngredient(ingId) {
     cCard.classList.remove("exploded-flash");
     void cCard.offsetWidth;
     cCard.classList.add("exploded-flash");
-    showToast(t("pot_exploded"), true);
+    showToast(t("pot_exploded", { sus: res.suspicion_added || 14 }), true);
   } else if (res.transitions && res.transitions.length > 0) {
     playSfx("react");
     const tr = res.transitions[0];
     showToast(
-      locale === "ru"
-        ? `✨ Реакция в котле: ${propName(tr.input_property)} + ${ingName(
-            tr.reagent
-          )} → ${propName(tr.output_property)}!`
-        : `✨ Alchemical Reaction: ${propName(tr.input_property)} + ${ingName(
-            tr.reagent
-          )} → ${propName(tr.output_property)}!`
+      `✨ ${propName(tr.input_property)} + ${ingName(tr.reagent)} → ${propName(
+        tr.output_property
+      )}!`
     );
   } else if (res.revealed_secret && res.revealed_secret.gift_property) {
     playSfx("react");
     showToast(
-      locale === "ru"
-        ? `🔮 Открыта тайна реликвии: в среде «${propName(
-            res.revealed_secret.trigger_property
-          )}» она даёт «${propName(res.revealed_secret.gift_property)}»!`
-        : `🔮 Relic secret learned: with ${propName(
-            res.revealed_secret.trigger_property
-          )} it creates ${propName(res.revealed_secret.gift_property)}!`
+      `🔮 ${ingName(ingId)}: ${propName(res.revealed_secret.trigger_property)} → ${propName(
+        res.revealed_secret.gift_property
+      )}!`
     );
   } else {
     playSfx("pour");
@@ -618,15 +668,15 @@ function renderNightPhase() {
   document.getElementById("gazette-date").textContent =
     locale === "ru"
       ? `Выпуск за День ${shop.day} · Вересковый переулок`
-      : `Day ${shop.day} Broadsheet · Heather Alley`;
+      : `Day ${shop.day} Issue · Heather Alley`;
 
   const artHost = document.getElementById("gazette-articles");
   artHost.innerHTML = "";
   if (shop.todayNews.length === 0) {
     artHost.innerHTML = `<div class="gazette-item">${
       locale === "ru"
-        ? "ТИХАЯ НОЧЬ: Ставни алхимической лавки были на запоре — квартал спал без происшествий."
-        : "QUIET NIGHT: The alley apothecary kept a low profile; zero incidents reported."
+        ? "ТИХАЯ СМЕНА: Ночь в переулке прошла без громких происшествий."
+        : "QUIET SHIFT: The alley slept peacefully without scandal."
     }</div>`;
   } else {
     for (const n of shop.todayNews) {
@@ -637,54 +687,87 @@ function renderNightPhase() {
     }
   }
 
-  const rent = Number(catalogs.balance?.shop?.daily_rent || 12);
+  const rent = shop.getDailyRent();
   document.getElementById("night-rent-note").textContent =
     shop.gold >= rent
       ? locale === "ru"
-        ? `Казна лавки: ${shop.gold} 🪙. Вечерняя аренда хозяину дома: ${rent} 🪙 (останется ${
+        ? `Казна: ${shop.gold} 🪙 · Вечерняя аренда: ${rent} 🪙 (свободно на покупки: ${
             shop.gold - rent
-          } 🪙 на закупки).`
-        : `Shop purse: ${shop.gold} 🪙. Nightly rent due: ${rent} 🪙 (${
-            shop.gold - rent
-          } 🪙 spare for restocking).`
+          } 🪙)`
+        : `Purse: ${shop.gold} 🪙 · Nightly rent: ${rent} 🪙 (${shop.gold - rent} 🪙 free to spend)`
       : locale === "ru"
-      ? `⚠️ В казне всего ${shop.gold} 🪙, а аренда стоит ${rent} 🪙! Если не хватит монет — долговая тюрьма!`
-      : `⚠️ Only ${shop.gold} 🪙 left, and rent is ${rent} 🪙! Failing rent means debtors' prison!`;
+      ? `⚠️ В казне ${shop.gold} 🪙, а аренда ${rent} 🪙 — грозит долговая тюрьма!`
+      : `⚠️ Purse ${shop.gold} 🪙 < Rent ${rent} 🪙 — eviction looms!`;
 
   const bribeBtn = document.getElementById("btn-bribe");
   bribeBtn.textContent = t("btn_bribe");
   bribeBtn.disabled = shop.gold < 18 || shop.suspicion <= 0;
 
+  const strikeBtn = document.getElementById("btn-clear-strike");
+  strikeBtn.classList.toggle("hidden", shop.strikes <= 0);
+  strikeBtn.textContent = t("btn_clear_strike");
+  strikeBtn.disabled = shop.gold < 20;
+
   const nextBtn = document.getElementById("btn-next-day");
-  const isFinalCampaignNight = shop.day >= 7 && !shop.endlessMode;
-  nextBtn.textContent = isFinalCampaignNight
+  const isFinalNight = shop.day >= 7 && !shop.endlessMode;
+  nextBtn.textContent = isFinalNight
     ? locale === "ru"
-      ? `🏆 Заплатить аренду (${rent} 🪙) и встретить триумф 7-го дня!`
+      ? `🏆 Оплатить аренду (${rent} 🪙) и завершить 7-й день Победой!`
       : `🏆 Pay Rent (${rent} 🪙) & Claim Day 7 Victory!`
     : t("btn_next_day", { rent });
 
-  // Night Peddler Market
-  document.getElementById("market-title").textContent = t("market_title");
+  // Workshop Upgrades
+  document.getElementById("upgrades-title").textContent = t("upgrades_title");
   document.getElementById("market-gold-badge").textContent = `🪙 ${shop.gold}`;
+  const upgGrid = document.getElementById("upgrades-grid");
+  upgGrid.innerHTML = "";
+  for (const u of catalogs.balance?.shop?.upgrades || []) {
+    const owned = Boolean(shop.upgradesOwned[u.id]);
+    const uCard = document.createElement("div");
+    uCard.className = `upgrade-card ${owned ? "owned" : ""}`;
+    uCard.innerHTML = `
+      <div>
+        <div style="font-weight:700;font-size:0.8rem;color:#f3e8ff;">
+          ${u.icon} ${u[`name_${locale}`] || u.name_ru}
+        </div>
+        <div style="font-size:0.71rem;color:var(--text-muted);margin-top:2px;">
+          ${u[`desc_${locale}`] || u.desc_ru}
+        </div>
+      </div>
+    `;
+    const bBtn = document.createElement("button");
+    bBtn.type = "button";
+    bBtn.className = "buy-btn";
+    bBtn.disabled = owned || shop.gold < u.cost;
+    bBtn.textContent = owned
+      ? locale === "ru"
+        ? "✓ Куплено"
+        : "✓ Owned"
+      : `${u.cost} 🪙`;
+    bBtn.addEventListener("click", () => {
+      if (shop.buyUpgrade(u.id).ok) {
+        playSfx("react");
+        saveToStorage();
+        renderAll();
+      }
+    });
+    uCard.appendChild(bBtn);
+    upgGrid.appendChild(uCard);
+  }
+
+  // Night Peddler Stock
+  document.getElementById("market-title").textContent = t("market_title");
   const mGrid = document.getElementById("market-grid");
   mGrid.innerHTML = "";
-
   for (const ing of catalogs.ingredientsList) {
     const qty = shop.stockById[ing.id] || 0;
-    const cost = Number(ing.cost || 4);
+    const cost = shop.getIngredientBuyCost(ing.id);
     const row = document.createElement("div");
     row.className = "market-item";
     row.innerHTML = `
-      <div>
-        <div style="font-weight:700;font-size:0.86rem;">
+      <div style="min-width:0;">
+        <div style="font-weight:700;font-size:0.8rem;">
           ${ing.icon || "•"} ${ingName(ing.id)} <span style="color:var(--brass-bright)">(×${qty})</span>
-        </div>
-        <div style="font-size:0.73rem;color:var(--text-muted);">
-          ${
-            ing.is_occult && !shop.revealedOccult[ing.id]
-              ? t("occult_unknown")
-              : (ing.properties || []).map((p) => propName(p)).join(", ") || "Seed Relic"
-          }
         </div>
       </div>
     `;
@@ -694,8 +777,7 @@ function renderNightPhase() {
     buyBtn.disabled = shop.gold < cost;
     buyBtn.textContent = `+1 (${cost} 🪙)`;
     buyBtn.addEventListener("click", () => {
-      const bRes = shop.buyNightStock(ing.id);
-      if (bRes.ok) {
+      if (shop.buyNightStock(ing.id).ok) {
         playSfx("coin");
         saveToStorage();
         renderAll();
@@ -712,33 +794,36 @@ function renderEndingPhase() {
     victory: "🏆",
     defeat_arrest: "⛓️",
     defeat_debt: "📜",
+    defeat_reputation: "☠️",
   };
   document.getElementById("ending-icon").textContent = iconMap[phase] || "🕯";
-  document.getElementById("ending-title").textContent =
-    phase === "victory"
-      ? t("victory_title")
-      : phase === "defeat_arrest"
-      ? t("defeat_arrest_title")
-      : t("defeat_debt_title");
-  document.getElementById("ending-desc").textContent =
-    phase === "victory"
-      ? t("victory_desc")
-      : phase === "defeat_arrest"
-      ? t("defeat_arrest_desc")
-      : t("defeat_debt_desc");
+  const titleKeyMap = {
+    victory: "victory_title",
+    defeat_arrest: "defeat_arrest_title",
+    defeat_debt: "defeat_debt_title",
+    defeat_reputation: "defeat_rep_title",
+  };
+  const descKeyMap = {
+    victory: "victory_desc",
+    defeat_arrest: "defeat_arrest_desc",
+    defeat_debt: "defeat_debt_desc",
+    defeat_reputation: "defeat_rep_desc",
+  };
+  document.getElementById("ending-title").textContent = t(titleKeyMap[phase] || "victory_title");
+  document.getElementById("ending-desc").textContent = t(descKeyMap[phase] || "victory_desc");
 
   document.getElementById("ending-stats").innerHTML = `
-    <span class="meter-pill meter-gold">🪙 ${shop.gold}</span>
-    <span class="meter-pill meter-rep">★ ${shop.reputation}</span>
-    <span class="meter-pill meter-sus">👁 ${shop.suspicion}%</span>
-    <span class="meter-pill">📖 ${shop.discoveredRecipes.length}</span>
+    <span class="hud-chip chip-gold">🪙 ${shop.gold}</span>
+    <span class="hud-chip chip-rep">★ ${shop.reputation}</span>
+    <span class="hud-chip chip-sus">👁 ${shop.suspicion}%</span>
+    <span class="hud-chip chip-strikes">☠ ${shop.strikes}/3</span>
   `;
 
   const chron = document.getElementById("ending-chronicle");
   chron.innerHTML = "";
   for (const item of shop.chronicleHistory) {
     const p = document.createElement("div");
-    p.textContent = `[${locale === "ru" ? "День" : "Day"} ${item.day}] ${
+    p.textContent = `[${locale === "ru" ? "Д" : "D"}${item.day}] ${
       item[`news_${locale}`] || item.news_ru
     }`;
     chron.appendChild(p);
@@ -750,22 +835,89 @@ function renderEndingPhase() {
   document.getElementById("btn-restart-run").textContent = t("btn_restart");
 }
 
+function renderBountiesModal() {
+  document.getElementById("bounties-heading").textContent =
+    locale === "ru"
+      ? `⚗️ Эксперименты Гильдии (День ${shop.day})`
+      : `⚗️ Guild Lab Assays (Day ${shop.day})`;
+
+  const host = document.getElementById("bounties-content");
+  host.innerHTML = "";
+
+  const infoBox = document.createElement("div");
+  infoBox.className = "grim-section-box";
+  infoBox.innerHTML = `
+    <p style="color:var(--text-muted);">
+      ${
+        locale === "ru"
+          ? "Свари подходящую смесь прямо в котле — появится фиолетовая кнопка мгновенной сдачи в Гильдию без траты очереди гостя!"
+          : "Brew a matching formula right in your cauldron — a purple button will appear to cash it in without spending your current visitor!"
+      }
+    </p>
+  `;
+  host.appendChild(infoBox);
+
+  for (const b of shop.dailyBounties) {
+    const box = document.createElement("div");
+    box.className = "grim-section-box";
+    const statusBadge = b.completed
+      ? `<span style="color:#4ade80;font-weight:700;">✓ ${
+          locale === "ru" ? "Сдано" : "Completed"
+        }</span>`
+      : `<span style="color:var(--brass-bright);font-weight:700;">+${b.reward_gold} 🪙 · +6 ★</span>`;
+    box.innerHTML = `
+      <div class="grim-rule-row">
+        <strong>${b[`title_${locale}`] || b.title_ru}</strong>
+        ${statusBadge}
+      </div>
+      <div style="font-size:0.75rem;color:#bae6fd;">
+        💡 ${b[`hint_${locale}`] || b.hint_ru || ""}
+        ${
+          b.gift_ingredient
+            ? ` · 🎁 ${ingName(b.gift_ingredient)}`
+            : ""
+        }
+      </div>
+    `;
+    host.appendChild(box);
+  }
+
+  // Reputation & Penalties reminder
+  const rulesBox = document.createElement("div");
+  rulesBox.className = "grim-section-box";
+  rulesBox.innerHTML = `
+    <h4>⚖️ ${locale === "ru" ? "Законы Цеха и Репутации" : "Guild Rules & Reputation"}</h4>
+    <div>• ${
+      locale === "ru"
+        ? "Грубая ошибка / срыв условий гостя = денежный штраф (или конфискация склянки), -18 ★, +16% 👁 и +1 выговор Цеха ☠ (при 3/3 ☠ или 0 ★ лавку закроют!)."
+        : "Botched brew / broken constraint = gold fine (or bottle seizure), -18 ★, +16% 👁 & +1 Guild Strike ☠ (3/3 ☠ or 0 ★ shuts down your shop!)."
+    }</div>
+    <div>• ${
+      locale === "ru"
+        ? "Серия из 3 чистых/хитрых сделок подряд автоматически списывает 1 выговор ☠!"
+        : "3 clean/twist deals in a row automatically heals 1 Guild Strike ☠!"
+    }</div>
+    <div>• ${
+      locale === "ru"
+        ? "Репутация ≥75 ★ даёт +20% к оплате гостей и скидку -1 🪙 у старьёвщика."
+        : "Reputation ≥75 ★ grants +20% customer payout & -1 🪙 night market discount."
+    }</div>
+  `;
+  host.appendChild(rulesBox);
+}
+
 function renderGrimoireModal() {
   document.getElementById("grimoire-heading").textContent =
-    locale === "ru"
-      ? "📖 Гримуар, естественные законы и тайны Seed"
-      : "📖 Alchemist's Grimoire & Seed Secrets";
-
+    locale === "ru" ? "📖 Гримуар и законы природы" : "📖 Grimoire & Natural Laws";
   const host = document.getElementById("grimoire-content");
   host.innerHTML = "";
 
-  // 1. Occult Seed Relics box
   const occBox = document.createElement("div");
   occBox.className = "grim-section-box";
   occBox.innerHTML = `<h4>🔮 ${
     locale === "ru"
       ? `Тайные реликвии мира Seed «${shop.world.seed}»`
-      : `Occult Relics of Seed "${shop.world.seed}"`
+      : `Seed Relics ("${shop.world.seed}")`
   }</h4>`;
   for (const ing of catalogs.ingredientsList.filter((i) => i.is_occult)) {
     const row = document.createElement("div");
@@ -773,45 +925,38 @@ function renderGrimoireModal() {
     if (shop.revealedOccult[ing.id]) {
       const sec = shop.world.occult_secrets[ing.id] || {};
       row.innerHTML = `
-        <span>${ing.icon} <strong>${ingName(ing.id)}</strong></span>
-        <span style="color:#e9d5ff;">${propName(sec.trigger_property)} → <strong>${propName(
+        <span>${ing.icon} <b>${ingName(ing.id)}</b></span>
+        <span style="color:#e9d5ff;">${propName(sec.trigger_property)} → <b>${propName(
           sec.gift_property
-        )}</strong> (+${propName(sec.solo_property)})</span>
+        )}</b> (+${propName(sec.solo_property)})</span>
       `;
     } else {
       row.innerHTML = `
-        <span>${ing.icon} <strong>${ingName(ing.id)}</strong></span>
-        <span style="color:var(--text-muted);">${
-          locale === "ru"
-            ? "Не изучено — проверь лакмусом или брось в котёл!"
-            : "Unrevealed — use Litmus Drop or test in the pot!"
-        }</span>
+        <span>${ing.icon} <b>${ingName(ing.id)}</b></span>
+        <span style="color:var(--text-muted);">${t("occult_unknown")}</span>
       `;
     }
     occBox.appendChild(row);
   }
   host.appendChild(occBox);
 
-  // 2. Discovered pot reactions
   const discBox = document.createElement("div");
   discBox.className = "grim-section-box";
   discBox.innerHTML = `<h4>⚗️ ${
     locale === "ru"
-      ? `Открытые тобой реакции в котле (${shop.discoveredRecipes.length})`
-      : `Reactions Discovered in Your Pot (${shop.discoveredRecipes.length})`
+      ? `Открытые реакции (${shop.discoveredRecipes.length})`
+      : `Discovered Reactions (${shop.discoveredRecipes.length})`
   }</h4>`;
   if (shop.discoveredRecipes.length === 0) {
-    discBox.innerHTML += `<p style="color:var(--text-muted);">${
-      locale === "ru"
-        ? "Пока пусто — смешай два ингредиента в котле, и запись появится здесь автоматически."
-        : "None yet — mix ingredients in the cauldron to log reactions automatically."
-    }</p>`;
+    discBox.innerHTML += `<div style="color:var(--text-muted);">${
+      locale === "ru" ? "Смешай реагенты в котле для записи." : "Mix reagents in the pot to log."
+    }</div>`;
   } else {
     for (const rec of shop.discoveredRecipes) {
       const r = document.createElement("div");
       r.className = "grim-rule-row";
       r.innerHTML = `
-        <span>${propName(rec.input_property)} + <strong>${ingName(rec.reagent)}</strong></span>
+        <span>${propName(rec.input_property)} + <b>${ingName(rec.reagent)}</b></span>
         <span style="color:var(--brass-bright);font-weight:700;">→ ${propName(
           rec.output_property
         )}</span>
@@ -821,13 +966,10 @@ function renderGrimoireModal() {
   }
   host.appendChild(discBox);
 
-  // 3. Natural Alchemy Reference
   const natBox = document.createElement("div");
   natBox.className = "grim-section-box";
   natBox.innerHTML = `<h4>📜 ${
-    locale === "ru"
-      ? "Памятка подмастерья (неизменные законы природы)"
-      : "Apprentice's Primer (Natural Alchemical Laws)"
+    locale === "ru" ? "Шпаргалка природных реакций" : "Natural Alchemy Primer"
   }</h4>`;
   for (const line of NATURAL_CHEATSHEET[locale] || NATURAL_CHEATSHEET.ru) {
     const d = document.createElement("div");
@@ -838,101 +980,83 @@ function renderGrimoireModal() {
   host.appendChild(natBox);
 }
 
-// 60fps Animated Copper Cauldron Canvas
 function startCauldronAnimation() {
   const canvas = document.getElementById("cauldron-canvas");
   if (!canvas) return;
   const ctx = canvas.getContext("2d");
-
-  const bubbles = Array.from({ length: 16 }, (_, i) => ({
-    x: 75 + (i * 7) % 90,
-    y: 115 + (i * 13) % 35,
-    r: 2 + (i % 4),
-    speed: 0.35 + (i % 5) * 0.14,
-  }));
 
   function frame(ts) {
     const tSec = ts * 0.001;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     const shake =
-      shop && shop.potInstability >= 2
-        ? Math.sin(tSec * 36) * (shop.potInstability * 1.4)
+      shop && shop.potInstability >= shop.getExplosionThreshold() - 1
+        ? Math.sin(tSec * 36) * 2.2
         : 0;
     ctx.save();
     ctx.translate(shake, 0);
 
-    // 1. Hearth Coals Glow
+    // Coals glow
     const fireFlicker = 0.8 + 0.2 * Math.sin(tSec * 9.5);
-    const fireGrad = ctx.createRadialGradient(120, 185, 8, 120, 185, 68);
+    const fireGrad = ctx.createRadialGradient(100, 152, 6, 100, 152, 56);
     fireGrad.addColorStop(0, `rgba(251, 191, 36, ${0.75 * fireFlicker})`);
-    fireGrad.addColorStop(0.5, `rgba(234, 88, 12, ${0.42 * fireFlicker})`);
+    fireGrad.addColorStop(0.55, `rgba(234, 88, 12, ${0.4 * fireFlicker})`);
     fireGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = fireGrad;
     ctx.beginPath();
-    ctx.ellipse(120, 185, 68, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(100, 152, 56, 16, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // 2. Rising Steam / Smoke / Glow Sparks above rim
+    // Vapors & sparks
     const props = shop?.potState?.properties || [];
     if (props.length > 0) {
       const hasSmoke = props.includes("smoke");
       const hasMist = props.includes("mist") || props.includes("veil");
-      const hasGlow = props.includes("glow") || props.includes("truth") || props.includes("gold_sheen");
+      const hasGlow =
+        props.includes("glow") || props.includes("truth") || props.includes("gold_sheen");
 
       if (hasSmoke || hasMist) {
-        for (let i = 0; i < 6; i++) {
-          const py = 72 - ((tSec * 22 + i * 12) % 58);
-          const px = 95 + i * 10 + Math.sin(tSec * 2 + i) * 8;
-          const alpha = Math.max(0, (py - 14) / 65) * 0.42;
+        for (let i = 0; i < 5; i++) {
+          const py = 58 - ((tSec * 20 + i * 11) % 46);
+          const px = 78 + i * 10 + Math.sin(tSec * 2 + i) * 6;
+          const alpha = Math.max(0, (py - 10) / 52) * 0.42;
           ctx.fillStyle = hasSmoke
             ? `rgba(75, 85, 99, ${alpha})`
             : `rgba(226, 232, 240, ${alpha})`;
           ctx.beginPath();
-          ctx.arc(px, py, 9 + (i % 3) * 3, 0, Math.PI * 2);
+          ctx.arc(px, py, 7 + (i % 3) * 2.5, 0, Math.PI * 2);
           ctx.fill();
         }
       }
-
       if (hasGlow) {
-        for (let i = 0; i < 7; i++) {
-          const sy = 76 - ((tSec * 28 + i * 11) % 62);
-          const sx = 86 + i * 11 + Math.cos(tSec * 3.2 + i) * 7;
-          ctx.fillStyle = "rgba(253, 224, 71, 0.85)";
+        for (let i = 0; i < 6; i++) {
+          const sy = 62 - ((tSec * 25 + i * 9) % 50);
+          const sx = 74 + i * 10 + Math.cos(tSec * 3 + i) * 6;
+          ctx.fillStyle = "rgba(253, 224, 71, 0.88)";
           ctx.beginPath();
-          ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+          ctx.arc(sx, sy, 2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
     }
 
-    // 3. Copper Cauldron Body
-    const bodyGrad = ctx.createLinearGradient(55, 75, 185, 175);
+    // Pot body
+    const bodyGrad = ctx.createLinearGradient(50, 62, 150, 146);
     bodyGrad.addColorStop(0, "#5c341d");
-    bodyGrad.addColorStop(0.45, "#3b2012");
+    bodyGrad.addColorStop(0.5, "#3b2012");
     bodyGrad.addColorStop(1, "#1e1009");
     ctx.fillStyle = bodyGrad;
     ctx.strokeStyle = "#c89246";
-    ctx.lineWidth = 2.5;
+    ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.arc(120, 124, 56, 0, Math.PI * 2);
+    ctx.arc(100, 102, 46, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Cauldron Iron Legs
-    ctx.lineWidth = 5;
-    ctx.strokeStyle = "#29180f";
-    ctx.beginPath();
-    ctx.moveTo(82, 166);
-    ctx.lineTo(72, 190);
-    ctx.moveTo(158, 166);
-    ctx.lineTo(168, 190);
-    ctx.stroke();
-
-    // 4. Rim Opening & Potion Liquid
+    // Rim & liquid
     ctx.fillStyle = "#140c08";
     ctx.beginPath();
-    ctx.ellipse(120, 82, 50, 15, 0, 0, Math.PI * 2);
+    ctx.ellipse(100, 67, 41, 12, 0, 0, Math.PI * 2);
     ctx.fill();
 
     if (props.length > 0) {
@@ -940,28 +1064,25 @@ function startCauldronAnimation() {
       ctx.fillStyle = leadColor;
       ctx.globalAlpha = 0.88;
       ctx.beginPath();
-      ctx.ellipse(120, 84, 45, 12, 0, 0, Math.PI * 2);
+      ctx.ellipse(100, 68, 37, 9.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1.0;
 
-      // Simmering bubbles on surface
       ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
-      for (let i = 0; i < bubbles.length; i++) {
-        const b = bubbles[i];
-        const bx = 84 + ((b.x + i * 9) % 72);
-        const pulse = Math.abs(Math.sin(tSec * (1.8 + b.speed) + i));
-        const by = 84 + Math.sin(i * 2.1) * 6;
+      for (let i = 0; i < 10; i++) {
+        const bx = 70 + ((i * 13) % 60);
+        const pulse = Math.abs(Math.sin(tSec * (2 + (i % 4) * 0.3) + i));
+        const by = 68 + Math.sin(i * 2.1) * 4.5;
         ctx.beginPath();
-        ctx.arc(bx, by, b.r * pulse, 0, Math.PI * 2);
+        ctx.arc(bx, by, (1.6 + (i % 3)) * pulse, 0, Math.PI * 2);
         ctx.fill();
       }
     }
 
-    // Brass Rim Highlight
     ctx.strokeStyle = "#e0ad58";
-    ctx.lineWidth = 3;
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.ellipse(120, 82, 51, 15, 0, 0, Math.PI * 2);
+    ctx.ellipse(100, 67, 42, 12, 0, 0, Math.PI * 2);
     ctx.stroke();
 
     ctx.restore();
@@ -972,31 +1093,50 @@ function startCauldronAnimation() {
 }
 
 function wireEvents() {
+  document.getElementById("btn-turnin-bounty").addEventListener("click", () => {
+    const res = shop.submitGuildBounty();
+    if (!res.ok) return;
+    playSfx("coin");
+    const giftMsg = res.gift ? ` + 🎁 ${ingName(res.gift)}` : "";
+    showToast(
+      locale === "ru"
+        ? `⚗️ Опыт принят Гильдией! +${res.pay} 🪙, +6 ★${giftMsg}`
+        : `⚗️ Guild Assay Complete! +${res.pay} 🪙, +6 ★${giftMsg}`
+    );
+    saveToStorage();
+    renderAll();
+  });
+
   document.getElementById("btn-serve").addEventListener("click", () => {
     const res = shop.serveCurrentVisitor();
     if (!res.ok) return;
     const r = res.resolution;
-    if (r.pay > 0) playSfx("coin");
+    if (r.pay > 0 && r.outcome !== "wrong") playSfx("coin");
     else playSfx("boom");
 
     if (r.outcome === "twist") {
       showToast(
         locale === "ru"
-          ? `✨ ХИТРОСТЬ МАСТЕРА! Гость ушёл довольный (+${r.pay} 🪙)!`
-          : `✨ MASTER TWIST! Customer walked out (+${r.pay} 🪙)!`
+          ? `✨ ХИТРОСТЬ МАСТЕРА! +${r.pay} 🪙`
+          : `✨ MASTER TWIST! +${r.pay} 🪙`
       );
     } else if (r.outcome === "tainted") {
       showToast(
         locale === "ru"
-          ? `⚠️ Продано с побочным эффектом (+${r.pay} 🪙) — жди вечерних газет!`
-          : `⚠️ Sold with a side effect (+${r.pay} 🪙) — read tonight's Gazette!`,
+          ? `⚠️ С побочкой (+${r.pay} 🪙) — жди скандала в газете!`
+          : `⚠️ Tainted brew (+${r.pay} 🪙) — expect Gazette fallout!`,
         true
       );
     } else if (r.outcome === "wrong") {
+      const fineNote = r.confiscated_ingredient
+        ? locale === "ru"
+          ? `Конфискована склянка «${ingName(r.confiscated_ingredient)}»`
+          : `Confiscated 1 ${ingName(r.confiscated_ingredient)}`
+        : `-${r.fine_paid} 🪙`;
       showToast(
         locale === "ru"
-          ? "✕ Гость швырнул негодное варево и ушёл ни с чем!"
-          : "✕ Customer rejected the wrong potion and stormed out!",
+          ? `⛔ ПРОВАЛ ЗАКАЗА! Штраф: ${fineNote}, -18 ★ и выговор Цеха ☠!`
+          : `⛔ BOTCHED ORDER! Penalty: ${fineNote}, -18 ★ & +1 Guild Strike ☠!`,
         true
       );
     }
@@ -1020,18 +1160,30 @@ function wireEvents() {
   document.querySelectorAll("#shelf-filters .filter-pill").forEach((btn) => {
     btn.addEventListener("click", () => {
       shelfFilter = btn.dataset.filter || "all";
-      renderBottleShelves();
+      renderBottleShelves(shop.getCurrentVisitor());
     });
   });
 
   document.getElementById("btn-bribe").addEventListener("click", () => {
-    const res = shop.bribeWatch();
-    if (res.ok) {
+    if (shop.bribeWatch().ok) {
       playSfx("coin");
       showToast(
         locale === "ru"
-          ? "🕵️ Сержант патруля спрятал кошель и вычеркнул пару доносов (-22% Дозора)!"
-          : "🕵️ Watch sergeant pocketed the coin and burned two reports (-22% Watch)!"
+          ? "🕵️ Патруль подкуплен (-22% Дозора)!"
+          : "🕵️ Patrol bribed (-22% Watch)!"
+      );
+      saveToStorage();
+      renderAll();
+    }
+  });
+
+  document.getElementById("btn-clear-strike").addEventListener("click", () => {
+    if (shop.clearGuildStrike().ok) {
+      playSfx("coin");
+      showToast(
+        locale === "ru"
+          ? "⚖️ Выговор Цеха снят (-1 ☠, +8 ★)!"
+          : "⚖️ Guild Strike expunged (-1 ☠, +8 ★)!"
       );
       saveToStorage();
       renderAll();
@@ -1039,8 +1191,7 @@ function wireEvents() {
   });
 
   document.getElementById("btn-next-day").addEventListener("click", () => {
-    const res = shop.payRentAndStartNextDay();
-    if (res.ok) {
+    if (shop.payRentAndStartNextDay().ok) {
       playSfx("coin");
       saveToStorage();
       renderAll();
@@ -1053,11 +1204,22 @@ function wireEvents() {
     renderAll();
   });
 
-  document.getElementById("btn-restart-run").addEventListener("click", () => {
-    openSeedModal();
+  document.getElementById("btn-restart-run").addEventListener("click", openSeedModal);
+
+  // Bounties Modal
+  const btyDrawer = document.getElementById("bounties-drawer");
+  document.getElementById("btn-open-bounties").addEventListener("click", () => {
+    renderBountiesModal();
+    btyDrawer.classList.remove("hidden");
+  });
+  document.getElementById("btn-close-bounties").addEventListener("click", () => {
+    btyDrawer.classList.add("hidden");
+  });
+  btyDrawer.addEventListener("click", (e) => {
+    if (e.target === btyDrawer) btyDrawer.classList.add("hidden");
   });
 
-  // Grimoire drawer
+  // Grimoire Drawer
   const grimDrawer = document.getElementById("grimoire-drawer");
   document.getElementById("btn-open-grimoire").addEventListener("click", () => {
     renderGrimoireModal();
@@ -1070,7 +1232,7 @@ function wireEvents() {
     if (e.target === grimDrawer) grimDrawer.classList.add("hidden");
   });
 
-  // Seed modal
+  // Seed Modal
   const seedModal = document.getElementById("seed-modal");
   document.getElementById("btn-open-seed").addEventListener("click", openSeedModal);
   document.getElementById("btn-close-seed").addEventListener("click", () => {
@@ -1100,8 +1262,8 @@ function wireEvents() {
     seedModal.classList.add("hidden");
     showToast(
       locale === "ru"
-        ? `🕯 Открыта новая лавка в мире Seed «${shop.world.seed}»!`
-        : `🕯 Opened a new shop in Seed "${shop.world.seed}"!`
+        ? `🕯 Открыта лавка в мире Seed «${shop.world.seed}»!`
+        : `🕯 Opened shop in Seed "${shop.world.seed}"!`
     );
     renderAll();
   });
@@ -1109,7 +1271,7 @@ function wireEvents() {
   document.getElementById("btn-sfx-toggle").addEventListener("click", () => {
     sfxEnabled = !sfxEnabled;
     saveToStorage();
-    renderHeader();
+    renderSlimHeader();
   });
 
   document.getElementById("btn-lang-toggle").addEventListener("click", () => {
@@ -1129,7 +1291,7 @@ function openSeedModal() {
   for (const ps of catalogs.worldConfig.preset_seeds || ["48291", "ВОРОН-13", "AURORA-7"]) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "brass-btn";
+    b.className = "hud-btn";
     b.textContent = ps;
     b.addEventListener("click", () => {
       inp.value = ps;

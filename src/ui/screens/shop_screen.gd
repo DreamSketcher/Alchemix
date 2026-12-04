@@ -1,11 +1,12 @@
 extends Control
-## Unified "Shady Apothecary" (`Лавка сомнительного алхимика`) gameplay screen for Godot 4.3+:
-## Counter window with living visitors, bubbling volatile cauldron, limited bottle shelf,
-## occult Seed relic litmus testing, evening Gazette newspaper, and Night Peddler market.
+## Unified "Shady Apothecary" (`Лавка сомнительного алхимика`) v0.4 screen for Godot 4.3+:
+## Compact 480x700-friendly layout, 5 experimental task constraints, Guild Assays,
+## meaningful failure fines & Guild Strikes, and Night Workshop Upgrades.
 
 signal navigate_requested(screen_id: String)
 
 var _show_grimoire: bool = false
+var _show_bounties: bool = false
 var _status_banner: String = ""
 
 
@@ -30,27 +31,29 @@ func refresh_screen() -> void:
 
 	var margin: MarginContainer = MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	margin.add_theme_constant_override("margin_left", 14)
-	margin.add_theme_constant_override("margin_right", 14)
-	margin.add_theme_constant_override("margin_top", 10)
-	margin.add_theme_constant_override("margin_bottom", 24)
+	margin.add_theme_constant_override("margin_left", 8)
+	margin.add_theme_constant_override("margin_right", 8)
+	margin.add_theme_constant_override("margin_top", 6)
+	margin.add_theme_constant_override("margin_bottom", 16)
 	scroll.add_child(margin)
 
 	var vbox: VBoxContainer = VBoxContainer.new()
 	vbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	vbox.add_theme_constant_override("separation", 12)
+	vbox.add_theme_constant_override("separation", 8)
 	margin.add_child(vbox)
 
-	_build_top_meters(vbox)
+	_build_quick_toolbar(vbox)
 
 	if not _status_banner.is_empty():
 		var b_card: PanelContainer = PanelContainer.new()
 		b_card.add_theme_stylebox_override(
-			"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_GOLD, 10, 10, 1)
+			"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_GOLD, 8, 8, 1)
 		)
-		b_card.add_child(UITheme.make_body_label(_status_banner, 15, UITheme.COLOR_TEXT))
+		b_card.add_child(UITheme.make_body_label(_status_banner, 13, UITheme.COLOR_TEXT))
 		vbox.add_child(b_card)
 
+	if _show_bounties:
+		_build_bounties_panel(vbox)
 	if _show_grimoire:
 		_build_grimoire_panel(vbox)
 
@@ -63,37 +66,29 @@ func refresh_screen() -> void:
 		_build_ending_card(vbox, phase)
 
 
-func _build_top_meters(vbox: VBoxContainer) -> void:
+func _build_quick_toolbar(vbox: VBoxContainer) -> void:
 	var sm: ShopManager = GameSession.shop_mgr
-	var flow: HFlowContainer = HFlowContainer.new()
-	flow.add_theme_constant_override("h_separation", 6)
-	flow.add_theme_constant_override("v_separation", 6)
+	var row: HBoxContainer = HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
 
-	flow.add_child(
-		UITheme.make_badge(
-			GameSession.loc.t("day_badge", {"day": sm.day, "max": 7}), UITheme.COLOR_ACCENT
-		)
+	var bty_btn: Button = Button.new()
+	bty_btn.text = GameSession.loc.t("btn_bounties", {"n": sm.daily_bounties.size()})
+	UITheme.apply_button_style(bty_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_PURPLE, 30)
+	bty_btn.pressed.connect(func() -> void:
+		_show_bounties = not _show_bounties
+		refresh_screen()
 	)
-	flow.add_child(
-		UITheme.make_badge(GameSession.loc.t("gold_badge", {"gold": sm.gold}), UITheme.COLOR_GOLD)
-	)
-	flow.add_child(
-		UITheme.make_badge(GameSession.loc.t("rep_badge", {"rep": sm.reputation}), UITheme.COLOR_SUCCESS)
-	)
-	var sus_col: Color = UITheme.COLOR_DANGER if sm.suspicion >= 65 else UITheme.COLOR_WARN
-	flow.add_child(
-		UITheme.make_badge(GameSession.loc.t("suspicion_badge", {"sus": sm.suspicion}), sus_col)
-	)
+	row.add_child(bty_btn)
 
 	var grim_btn: Button = Button.new()
 	grim_btn.text = GameSession.loc.t("btn_grimoire", {"n": sm.discovered_recipes.size()})
-	UITheme.apply_button_style(grim_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_PURPLE, 36)
+	UITheme.apply_button_style(grim_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 30)
 	grim_btn.pressed.connect(func() -> void:
 		_show_grimoire = not _show_grimoire
 		refresh_screen()
 	)
-	flow.add_child(grim_btn)
-	vbox.add_child(flow)
+	row.add_child(grim_btn)
+	vbox.add_child(row)
 
 
 func _build_day_shop(vbox: VBoxContainer) -> void:
@@ -101,52 +96,60 @@ func _build_day_shop(vbox: VBoxContainer) -> void:
 	var locale: String = GameSession.loc.get_locale()
 	var vis: Dictionary = sm.get_current_visitor()
 
-	# 1. Visitor Window
 	if not vis.is_empty():
-		var v_card: PanelContainer = PanelContainer.new()
-		v_card.add_theme_stylebox_override(
-			"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, UITheme.COLOR_GOLD, 14, 14, 1)
-		)
-		var vv: VBoxContainer = VBoxContainer.new()
-		vv.add_theme_constant_override("separation", 8)
+		_build_visitor_card(vbox, vis, locale)
 
-		var vprog: Dictionary = sm.get_visitor_progress()
-		var vtitle: String = "%s %s (%d/%d)" % [
-			str(vis.get("portrait", "🧪")),
-			str(vis.get("name_" + locale, vis.get("name_ru", ""))),
-			int(vprog["current"]),
-			int(vprog["total"]),
-		]
-		vv.add_child(UITheme.make_section_title(vtitle, 19, UITheme.COLOR_GOLD))
-		vv.add_child(
-			UITheme.make_body_label(
-				str(vis.get("quote_" + locale, vis.get("quote_ru", ""))), 16, UITheme.COLOR_TEXT
-			)
-		)
-		vv.add_child(
-			UITheme.make_body_label(
-				"💡 " + str(vis.get("hint_" + locale, vis.get("hint_ru", ""))), 14, UITheme.COLOR_ACCENT
-			)
-		)
-		v_card.add_child(vv)
-		vbox.add_child(v_card)
+	_build_cauldron_card(vbox, locale)
+	_build_bottle_shelf(vbox, vis)
 
-	# 2. Cauldron & Brew Controls
+
+func _build_visitor_card(vbox: VBoxContainer, vis: Dictionary, locale: String) -> void:
+	var sm: ShopManager = GameSession.shop_mgr
+	var v_card: PanelContainer = PanelContainer.new()
+	v_card.add_theme_stylebox_override(
+		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, UITheme.COLOR_GOLD, 10, 10, 1)
+	)
+	var vv: VBoxContainer = VBoxContainer.new()
+	vv.add_theme_constant_override("separation", 5)
+
+	var vprog: Dictionary = sm.get_visitor_progress()
+	var vtitle: String = "%s %s (%d/%d)" % [
+		str(vis.get("portrait", "🧪")),
+		str(vis.get("name_" + locale, vis.get("name_ru", ""))),
+		int(vprog["current"]),
+		int(vprog["total"]),
+	]
+	vv.add_child(UITheme.make_section_title(vtitle, 16, UITheme.COLOR_GOLD))
+
+	var task_badge: String = VisitorResolver.describe_task_badge(
+		vis, GameSession.catalogs.get("ingredients_by_id", {}), locale
+	)
+	if not task_badge.is_empty():
+		vv.add_child(UITheme.make_badge(task_badge, UITheme.COLOR_PURPLE))
+
+	vv.add_child(
+		UITheme.make_body_label(
+			str(vis.get("quote_" + locale, vis.get("quote_ru", ""))), 14, UITheme.COLOR_TEXT
+		)
+	)
+	vv.add_child(
+		UITheme.make_body_label(
+			"💡 " + str(vis.get("hint_" + locale, vis.get("hint_ru", ""))), 12, UITheme.COLOR_ACCENT
+		)
+	)
+	v_card.add_child(vv)
+	vbox.add_child(v_card)
+
+
+func _build_cauldron_card(vbox: VBoxContainer, locale: String) -> void:
+	var sm: ShopManager = GameSession.shop_mgr
 	var c_card: PanelContainer = PanelContainer.new()
 	c_card.add_theme_stylebox_override("panel", UITheme.make_panel_style())
 	var cv: VBoxContainer = VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 8)
+	cv.add_theme_constant_override("separation", 6)
 
-	var crucible: CrucibleCanvas = CrucibleCanvas.new()
-	crucible.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var cols: Array[Color] = []
 	var p_map: Dictionary = GameSession.catalogs.get("properties_by_id", {})
-	for pid in sm.pot_state.properties:
-		cols.append(Color(str(p_map.get(pid, {}).get("color", "#38bdf8"))))
-	crucible.set_mixture_visual(cols, float(sm.pot_ingredients.size()) / 5.0, false)
-	cv.add_child(crucible)
-
-	var instab_lbl: String = "⚡ %d / 3" % sm.pot_instability
+	var instab_lbl: String = "⚡ %d / %d" % [sm.pot_instability, sm.get_explosion_threshold()]
 	cv.add_child(
 		UITheme.make_badge(
 			instab_lbl, UITheme.COLOR_DANGER if sm.pot_instability >= 2 else UITheme.COLOR_MUTED
@@ -154,28 +157,43 @@ func _build_day_shop(vbox: VBoxContainer) -> void:
 	)
 
 	var desc: String = VisitorResolver.describe_potion_sensory(sm.pot_state.properties, p_map, locale)
-	cv.add_child(UITheme.make_body_label(desc, 15, UITheme.COLOR_TEXT))
+	cv.add_child(UITheme.make_body_label(desc, 13, UITheme.COLOR_TEXT))
 
 	var pflow: HFlowContainer = HFlowContainer.new()
-	pflow.add_theme_constant_override("h_separation", 6)
+	pflow.add_theme_constant_override("h_separation", 5)
 	for pid in sm.pot_state.properties:
 		pflow.add_child(UITheme.make_badge(GameSession.loc.property_name(pid), UITheme.COLOR_ACCENT))
 	cv.add_child(pflow)
 
-	var act_row: HFlowContainer = HFlowContainer.new()
-	act_row.add_theme_constant_override("h_separation", 8)
+	var matched_bounty: Dictionary = sm.get_matching_guild_bounty()
+	if not matched_bounty.is_empty():
+		var b_btn: Button = Button.new()
+		b_btn.text = GameSession.loc.t(
+			"btn_bounty_turnin", {"pay": int(matched_bounty.get("reward_gold", 24))}
+		)
+		UITheme.apply_button_style(b_btn, Color("#581c87"), UITheme.COLOR_PURPLE, 38)
+		b_btn.pressed.connect(func() -> void:
+			sm.submit_guild_bounty()
+			GameSession.save_current_game()
+			GameSession.shop_updated.emit()
+		)
+		cv.add_child(b_btn)
+
+	var act_row: HBoxContainer = HBoxContainer.new()
+	act_row.add_theme_constant_override("separation", 6)
 
 	var serve_btn: Button = Button.new()
 	serve_btn.text = GameSession.loc.t("btn_serve")
 	serve_btn.disabled = sm.pot_ingredients.is_empty()
-	UITheme.apply_button_style(serve_btn, Color("#15803d"), UITheme.COLOR_SUCCESS, 46)
+	serve_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	UITheme.apply_button_style(serve_btn, Color("#15803d"), UITheme.COLOR_SUCCESS, 38)
 	serve_btn.pressed.connect(_on_serve_pressed)
 	act_row.add_child(serve_btn)
 
 	var dump_btn: Button = Button.new()
 	dump_btn.text = GameSession.loc.t("btn_dump")
 	dump_btn.disabled = sm.pot_ingredients.is_empty()
-	UITheme.apply_button_style(dump_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 46)
+	UITheme.apply_button_style(dump_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 38)
 	dump_btn.pressed.connect(func() -> void:
 		sm.dump_pot()
 		GameSession.save_current_game()
@@ -185,7 +203,7 @@ func _build_day_shop(vbox: VBoxContainer) -> void:
 
 	var ref_btn: Button = Button.new()
 	ref_btn.text = GameSession.loc.t("btn_refuse")
-	UITheme.apply_button_style(ref_btn, Color("#7f1d1d"), UITheme.COLOR_DANGER, 46)
+	UITheme.apply_button_style(ref_btn, Color("#7f1d1d"), UITheme.COLOR_DANGER, 38)
 	ref_btn.pressed.connect(_on_refuse_pressed)
 	act_row.add_child(ref_btn)
 
@@ -193,45 +211,39 @@ func _build_day_shop(vbox: VBoxContainer) -> void:
 	c_card.add_child(cv)
 	vbox.add_child(c_card)
 
-	# 3. Bottle Shelf
-	_build_bottle_shelf(vbox)
 
-
-func _build_bottle_shelf(vbox: VBoxContainer) -> void:
+func _build_bottle_shelf(vbox: VBoxContainer, vis: Dictionary) -> void:
 	var sm: ShopManager = GameSession.shop_mgr
+	var banned: Array = vis.get("banned_ingredients", [])
 	for ing in GameSession.catalogs.get("ingredients_list", []):
 		var iid: String = str(ing.get("id", ""))
 		var qty: int = int(sm.stock_by_id.get(iid, 0))
 		var is_occ: bool = bool(ing.get("is_occult", false))
 		var known_occ: bool = sm.revealed_occult.has(iid)
+		var is_banned: bool = banned.has(iid)
 
 		var row_card: PanelContainer = PanelContainer.new()
-		row_card.add_theme_stylebox_override("panel", UITheme.make_panel_style())
-		var h: HBoxContainer = HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-
-		var iv: VBoxContainer = VBoxContainer.new()
-		iv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		iv.add_child(
-			UITheme.make_section_title(
-				"%s %s (×%d)" % [str(ing.get("icon", "•")), GameSession.loc.ingredient_name(iid), qty],
-				16
-			)
+		var border_c: Color = UITheme.COLOR_DANGER if is_banned else UITheme.COLOR_BORDER
+		row_card.add_theme_stylebox_override(
+			"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, border_c, 8, 7, 1)
 		)
-		var sub_txt: String = GameSession.loc.ingredient_description(iid)
-		if is_occ and known_occ:
-			var sec: Dictionary = GameSession.current_world.get("occult_secrets", {}).get(iid, {})
-			sub_txt = "%s → %s" % [
-				GameSession.loc.property_name(str(sec.get("trigger_property", ""))),
-				GameSession.loc.property_name(str(sec.get("gift_property", ""))),
-			]
-		iv.add_child(UITheme.make_body_label(sub_txt, 13, UITheme.COLOR_MUTED))
-		h.add_child(iv)
+		var h: HBoxContainer = HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+
+		var title_s: String = "%s %s (×%d)%s" % [
+			str(ing.get("icon", "•")),
+			GameSession.loc.ingredient_name(iid),
+			qty,
+			" 🚫" if is_banned else "",
+		]
+		var lbl: Label = UITheme.make_section_title(title_s, 14)
+		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(lbl)
 
 		if is_occ and not known_occ and sm.test_drops_left > 0:
 			var test_btn: Button = Button.new()
 			test_btn.text = "🔍"
-			UITheme.apply_button_style(test_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_PURPLE, 42)
+			UITheme.apply_button_style(test_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_PURPLE, 34)
 			test_btn.pressed.connect(func() -> void:
 				sm.test_occult_with_litmus(iid)
 				GameSession.save_current_game()
@@ -242,7 +254,7 @@ func _build_bottle_shelf(vbox: VBoxContainer) -> void:
 		var pour_btn: Button = Button.new()
 		pour_btn.text = "+"
 		pour_btn.disabled = qty <= 0 or sm.pot_ingredients.size() >= 5
-		UITheme.apply_button_style(pour_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 42)
+		UITheme.apply_button_style(pour_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 34)
 		pour_btn.pressed.connect(func() -> void: _on_pour_pressed(iid))
 		h.add_child(pour_btn)
 
@@ -256,43 +268,86 @@ func _build_night_gazette_and_market(vbox: VBoxContainer) -> void:
 
 	var n_card: PanelContainer = PanelContainer.new()
 	n_card.add_theme_stylebox_override(
-		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, UITheme.COLOR_GOLD, 14, 14, 1)
+		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, UITheme.COLOR_GOLD, 10, 10, 1)
 	)
 	var nv: VBoxContainer = VBoxContainer.new()
-	nv.add_theme_constant_override("separation", 8)
-	nv.add_child(UITheme.make_section_title("📰 " + GameSession.loc.t("night_title"), 20, UITheme.COLOR_GOLD))
+	nv.add_theme_constant_override("separation", 6)
+	nv.add_child(UITheme.make_section_title("📰 " + GameSession.loc.t("night_title"), 17, UITheme.COLOR_GOLD))
 	for item in sm.today_news:
 		nv.add_child(
 			UITheme.make_body_label(
-				str(item.get("news_" + locale, item.get("news_ru", ""))), 15, UITheme.COLOR_TEXT
+				str(item.get("news_" + locale, item.get("news_ru", ""))), 14, UITheme.COLOR_TEXT
 			)
 		)
 
 	var bribe_btn: Button = Button.new()
 	bribe_btn.text = GameSession.loc.t("btn_bribe")
 	bribe_btn.disabled = sm.gold < 18 or sm.suspicion <= 0
-	UITheme.apply_button_style(bribe_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_WARN, 44)
+	UITheme.apply_button_style(bribe_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_WARN, 38)
 	bribe_btn.pressed.connect(func() -> void:
 		sm.bribe_watch()
 		GameSession.save_current_game()
-		refresh_screen()
+		GameSession.shop_updated.emit()
 	)
 	nv.add_child(bribe_btn)
 
+	if sm.strikes > 0:
+		var st_btn: Button = Button.new()
+		st_btn.text = GameSession.loc.t("btn_clear_strike")
+		st_btn.disabled = sm.gold < 20
+		UITheme.apply_button_style(st_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_DANGER, 38)
+		st_btn.pressed.connect(func() -> void:
+			sm.clear_guild_strike()
+			GameSession.save_current_game()
+			GameSession.shop_updated.emit()
+		)
+		nv.add_child(st_btn)
+
 	var next_btn: Button = Button.new()
-	next_btn.text = GameSession.loc.t("btn_next_day", {"rent": 12})
-	UITheme.apply_button_style(next_btn, Color("#15803d"), UITheme.COLOR_SUCCESS, 48)
+	next_btn.text = GameSession.loc.t("btn_next_day", {"rent": sm.get_daily_rent()})
+	UITheme.apply_button_style(next_btn, Color("#15803d"), UITheme.COLOR_SUCCESS, 42)
 	next_btn.pressed.connect(func() -> void:
 		sm.pay_rent_and_start_next_day()
 		_status_banner = ""
 		GameSession.save_current_game()
-		refresh_screen()
+		GameSession.shop_updated.emit()
 	)
 	nv.add_child(next_btn)
 	n_card.add_child(nv)
 	vbox.add_child(n_card)
 
-	vbox.add_child(UITheme.make_section_title(GameSession.loc.t("market_title"), 18))
+	_build_night_upgrades_and_stock(vbox, locale)
+
+
+func _build_night_upgrades_and_stock(vbox: VBoxContainer, locale: String) -> void:
+	var sm: ShopManager = GameSession.shop_mgr
+	vbox.add_child(UITheme.make_section_title(GameSession.loc.t("upgrades_title"), 16, UITheme.COLOR_PURPLE))
+	var upgs: Array = GameSession.catalogs.get("balance", {}).get("shop", {}).get("upgrades", [])
+	for u in upgs:
+		var uid: String = str(u.get("id", ""))
+		var owned: bool = sm.upgrades_owned.has(uid)
+		var ucost: int = int(u.get("cost", 25))
+		var urow: HBoxContainer = HBoxContainer.new()
+		var ulbl: Label = UITheme.make_body_label(
+			"%s %s" % [str(u.get("icon", "")), str(u.get("name_" + locale, u.get("name_ru", "")))],
+			14,
+			UITheme.COLOR_TEXT
+		)
+		ulbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		urow.add_child(ulbl)
+		var ub: Button = Button.new()
+		ub.text = "✓" if owned else ("%d 🪙" % ucost)
+		ub.disabled = owned or sm.gold < ucost
+		UITheme.apply_button_style(ub, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_PURPLE, 32)
+		ub.pressed.connect(func() -> void:
+			sm.buy_upgrade(uid)
+			GameSession.save_current_game()
+			GameSession.shop_updated.emit()
+		)
+		urow.add_child(ub)
+		vbox.add_child(urow)
+
+	vbox.add_child(UITheme.make_section_title(GameSession.loc.t("market_title"), 16))
 	for ing in GameSession.catalogs.get("ingredients_list", []):
 		var iid: String = str(ing.get("id", ""))
 		var cost: int = int(ing.get("cost", 4))
@@ -300,7 +355,7 @@ func _build_night_gazette_and_market(vbox: VBoxContainer) -> void:
 		var m_row: HBoxContainer = HBoxContainer.new()
 		var mlbl: Label = UITheme.make_body_label(
 			"%s %s (×%d)" % [str(ing.get("icon", "•")), GameSession.loc.ingredient_name(iid), qty],
-			15,
+			14,
 			UITheme.COLOR_TEXT
 		)
 		mlbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -308,21 +363,42 @@ func _build_night_gazette_and_market(vbox: VBoxContainer) -> void:
 		var buy_b: Button = Button.new()
 		buy_b.text = "+1 (%d 🪙)" % cost
 		buy_b.disabled = sm.gold < cost
-		UITheme.apply_button_style(buy_b, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_GOLD, 38)
+		UITheme.apply_button_style(buy_b, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_GOLD, 32)
 		buy_b.pressed.connect(func() -> void:
 			sm.buy_night_stock(iid)
 			GameSession.save_current_game()
-			refresh_screen()
+			GameSession.shop_updated.emit()
 		)
 		m_row.add_child(buy_b)
 		vbox.add_child(m_row)
+
+
+func _build_bounties_panel(vbox: VBoxContainer) -> void:
+	var sm: ShopManager = GameSession.shop_mgr
+	var locale: String = GameSession.loc.get_locale()
+	var card: PanelContainer = PanelContainer.new()
+	card.add_theme_stylebox_override(
+		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_PURPLE, 8, 8, 1)
+	)
+	var gv: VBoxContainer = VBoxContainer.new()
+	gv.add_theme_constant_override("separation", 4)
+	for b in sm.daily_bounties:
+		var mark: String = "✓ " if bool(b.get("completed", false)) else "⚗️ "
+		var line: String = "%s%s (+%d 🪙)" % [
+			mark,
+			str(b.get("title_" + locale, b.get("title_ru", ""))),
+			int(b.get("reward_gold", 22)),
+		]
+		gv.add_child(UITheme.make_body_label(line, 13, UITheme.COLOR_TEXT))
+	card.add_child(gv)
+	vbox.add_child(card)
 
 
 func _build_grimoire_panel(vbox: VBoxContainer) -> void:
 	var sm: ShopManager = GameSession.shop_mgr
 	var g_card: PanelContainer = PanelContainer.new()
 	g_card.add_theme_stylebox_override(
-		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_PURPLE, 12, 12, 1)
+		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 8, 8, 1)
 	)
 	var gv: VBoxContainer = VBoxContainer.new()
 	gv.add_theme_constant_override("separation", 4)
@@ -332,7 +408,7 @@ func _build_grimoire_panel(vbox: VBoxContainer) -> void:
 			GameSession.loc.ingredient_name(str(rec.get("reagent", ""))),
 			GameSession.loc.property_name(str(rec.get("output_property", ""))),
 		]
-		gv.add_child(UITheme.make_body_label(line, 14, UITheme.COLOR_TEXT))
+		gv.add_child(UITheme.make_body_label(line, 13, UITheme.COLOR_TEXT))
 	g_card.add_child(gv)
 	vbox.add_child(g_card)
 
@@ -341,7 +417,7 @@ func _build_ending_card(vbox: VBoxContainer, phase: String) -> void:
 	var card: PanelContainer = PanelContainer.new()
 	card.add_theme_stylebox_override("panel", UITheme.make_panel_style())
 	var cv: VBoxContainer = VBoxContainer.new()
-	cv.add_theme_constant_override("separation", 10)
+	cv.add_theme_constant_override("separation", 8)
 
 	var tkey: String = "victory_title"
 	var dkey: String = "victory_desc"
@@ -351,24 +427,27 @@ func _build_ending_card(vbox: VBoxContainer, phase: String) -> void:
 	elif phase == "defeat_debt":
 		tkey = "defeat_debt_title"
 		dkey = "defeat_debt_desc"
+	elif phase == "defeat_reputation":
+		tkey = "defeat_rep_title"
+		dkey = "defeat_rep_desc"
 
-	cv.add_child(UITheme.make_section_title(GameSession.loc.t(tkey), 22, UITheme.COLOR_GOLD))
-	cv.add_child(UITheme.make_body_label(GameSession.loc.t(dkey), 16, UITheme.COLOR_TEXT))
+	cv.add_child(UITheme.make_section_title(GameSession.loc.t(tkey), 20, UITheme.COLOR_GOLD))
+	cv.add_child(UITheme.make_body_label(GameSession.loc.t(dkey), 15, UITheme.COLOR_TEXT))
 
 	if phase == "victory":
 		var end_btn: Button = Button.new()
 		end_btn.text = GameSession.loc.t("btn_endless")
-		UITheme.apply_button_style(end_btn, Color("#1d4ed8"), UITheme.COLOR_ACCENT, 48)
+		UITheme.apply_button_style(end_btn, Color("#1d4ed8"), UITheme.COLOR_ACCENT, 42)
 		end_btn.pressed.connect(func() -> void:
 			GameSession.shop_mgr.continue_endless_after_victory()
 			GameSession.save_current_game()
-			refresh_screen()
+			GameSession.shop_updated.emit()
 		)
 		cv.add_child(end_btn)
 
 	var rst_btn: Button = Button.new()
 	rst_btn.text = GameSession.loc.t("btn_restart")
-	UITheme.apply_button_style(rst_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_GOLD, 48)
+	UITheme.apply_button_style(rst_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_GOLD, 42)
 	rst_btn.pressed.connect(func() -> void:
 		GameSession.create_new_world(str(GameSession.current_world.get("seed", "48291")))
 		refresh_screen()
@@ -381,23 +460,32 @@ func _build_ending_card(vbox: VBoxContainer, phase: String) -> void:
 func _on_pour_pressed(iid: String) -> void:
 	var res: Dictionary = GameSession.shop_mgr.pour_ingredient(iid)
 	if bool(res.get("exploded", false)):
-		_status_banner = GameSession.loc.t("pot_exploded")
+		_status_banner = GameSession.loc.t(
+			"pot_exploded", {"sus": int(res.get("suspicion_added", 14))}
+		)
 	else:
 		_status_banner = ""
 	GameSession.save_current_game()
-	refresh_screen()
+	GameSession.shop_updated.emit()
 
 
 func _on_serve_pressed() -> void:
 	var locale: String = GameSession.loc.get_locale()
 	var res: Dictionary = GameSession.shop_mgr.serve_current_visitor()
 	var r: Dictionary = res.get("resolution", {})
-	_status_banner = "%s (+%d 🪙)" % [
-		str(r.get("reply_" + locale, r.get("reply_ru", ""))),
-		int(r.get("pay", 0)),
-	]
+	var fine: int = int(r.get("fine_paid", 0))
+	if fine > 0:
+		_status_banner = "%s (-%d 🪙, +1 ☠)" % [
+			str(r.get("reply_" + locale, r.get("reply_ru", ""))),
+			fine,
+		]
+	else:
+		_status_banner = "%s (+%d 🪙)" % [
+			str(r.get("reply_" + locale, r.get("reply_ru", ""))),
+			int(r.get("pay", 0)),
+		]
 	GameSession.save_current_game()
-	refresh_screen()
+	GameSession.shop_updated.emit()
 
 
 func _on_refuse_pressed() -> void:
@@ -406,4 +494,4 @@ func _on_refuse_pressed() -> void:
 	var r: Dictionary = res.get("resolution", {})
 	_status_banner = str(r.get("reply_" + locale, r.get("reply_ru", "")))
 	GameSession.save_current_game()
-	refresh_screen()
+	GameSession.shop_updated.emit()
