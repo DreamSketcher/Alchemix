@@ -1,30 +1,24 @@
 extends Control
-## Root mobile application shell hosting screen navigation across all 8 screens.
+## Root application shell launching directly into the unified Shady Apothecary ShopScreen,
+## with quick Seed / Language controls in the top apothecary bar.
 
 const SCREEN_PATHS: Dictionary = {
+	"shop": "res://scenes/screens/shop.tscn",
 	"main_menu": "res://scenes/screens/main_menu.tscn",
-	"laboratory": "res://scenes/screens/laboratory.tscn",
-	"orders": "res://scenes/screens/orders.tscn",
-	"discovery_book": "res://scenes/screens/discovery_book.tscn",
-	"encyclopedia": "res://scenes/screens/encyclopedia.tscn",
-	"reaction_map": "res://scenes/screens/reaction_map.tscn",
-	"world_info": "res://scenes/screens/world_info.tscn",
-	"settings": "res://scenes/screens/settings.tscn",
 }
 
-var _active_screen_id: String = "main_menu"
+var _active_screen_id: String = "shop"
 var _screen_host: Control
-var _nav_bar: HFlowContainer
 var _header_seed_label: Label
+var _lang_btn: Button
 
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	GameSession.world_ready.connect(func(_w: Dictionary) -> void: _refresh_chrome())
-	GameSession.order_changed.connect(func(_o: Dictionary) -> void: _refresh_chrome())
 	GameSession.settings_updated.connect(func(_s: Dictionary) -> void: _refresh_chrome())
 	_build_shell()
-	show_screen("main_menu")
+	show_screen("shop")
 
 
 func _build_shell() -> void:
@@ -38,36 +32,45 @@ func _build_shell() -> void:
 	root_v.add_theme_constant_override("separation", 0)
 	add_child(root_v)
 
-	# Top Header
 	var header: PanelContainer = PanelContainer.new()
 	header.add_theme_stylebox_override(
 		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, UITheme.COLOR_BORDER, 0, 10, 1)
 	)
 	var header_row: HBoxContainer = HBoxContainer.new()
-	var brand: Label = UITheme.make_section_title("⚗ ALCHEMIX", 19, UITheme.COLOR_GOLD)
+	header_row.add_theme_constant_override("separation", 8)
+	var brand: Label = UITheme.make_section_title("🕯 ALCHEMIX", 19, UITheme.COLOR_GOLD)
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header_row.add_child(brand)
+
 	_header_seed_label = UITheme.make_body_label("", 13, UITheme.COLOR_ACCENT)
 	header_row.add_child(_header_seed_label)
+
+	var new_seed_btn: Button = Button.new()
+	new_seed_btn.text = "🎲 Seed"
+	UITheme.apply_button_style(new_seed_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 34)
+	new_seed_btn.pressed.connect(func() -> void:
+		var next_s: String = "ВОРОН-%d" % (10 + ( Time.get_ticks_msec() % 89 ))
+		GameSession.create_new_world(next_s)
+		show_screen("shop")
+	)
+	header_row.add_child(new_seed_btn)
+
+	_lang_btn = Button.new()
+	_lang_btn.text = "RU"
+	UITheme.apply_button_style(_lang_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 34)
+	_lang_btn.pressed.connect(func() -> void:
+		var next_loc: String = "en" if GameSession.loc.get_locale() == "ru" else "ru"
+		GameSession.set_ui_locale(next_loc)
+	)
+	header_row.add_child(_lang_btn)
+
 	header.add_child(header_row)
 	root_v.add_child(header)
 
-	# Screen Viewport Host
 	_screen_host = Control.new()
 	_screen_host.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_screen_host.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root_v.add_child(_screen_host)
-
-	# Bottom Mobile Navigation Bar
-	var nav_panel: PanelContainer = PanelContainer.new()
-	nav_panel.add_theme_stylebox_override(
-		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, UITheme.COLOR_BORDER, 0, 6, 1)
-	)
-	_nav_bar = HFlowContainer.new()
-	_nav_bar.add_theme_constant_override("h_separation", 4)
-	_nav_bar.add_theme_constant_override("v_separation", 4)
-	nav_panel.add_child(_nav_bar)
-	root_v.add_child(nav_panel)
 
 	_refresh_chrome()
 
@@ -92,42 +95,6 @@ func show_screen(screen_id: String) -> void:
 func _refresh_chrome() -> void:
 	if _header_seed_label != null:
 		var seed_str: String = str(GameSession.current_world.get("seed", ""))
-		if seed_str.is_empty():
-			_header_seed_label.text = ""
-		else:
-			_header_seed_label.text = "Seed: %s • %d/%d ★" % [
-				seed_str,
-				GameSession.puzzle_mgr.get_solved_count(),
-				GameSession.puzzle_mgr.get_total_count(),
-			]
-
-	if _nav_bar == null:
-		return
-	for child in _nav_bar.get_children():
-		child.queue_free()
-
-	var nav_items: Array = [
-		["main_menu", "nav_menu"],
-		["laboratory", "nav_lab"],
-		["orders", "nav_orders"],
-		["discovery_book", "nav_book"],
-		["encyclopedia", "nav_encyclopedia"],
-		["reaction_map", "nav_map"],
-		["world_info", "nav_world"],
-		["settings", "nav_settings"],
-	]
-	for item in nav_items:
-		var sid: String = item[0]
-		var btn: Button = Button.new()
-		btn.text = GameSession.loc.t(item[1])
-		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		btn.add_theme_font_size_override("font_size", 13)
-		var active: bool = _active_screen_id == sid
-		UITheme.apply_button_style(
-			btn,
-			Color("#1e3a8a") if active else UITheme.COLOR_SURFACE_ALT,
-			UITheme.COLOR_ACCENT if active else UITheme.COLOR_BORDER,
-			42
-		)
-		btn.pressed.connect(func() -> void: show_screen(sid))
-		_nav_bar.add_child(btn)
+		_header_seed_label.text = ("Seed: " + seed_str) if not seed_str.is_empty() else ""
+	if _lang_btn != null and GameSession.loc != null:
+		_lang_btn.text = GameSession.loc.get_locale().to_upper()

@@ -26,6 +26,7 @@ static func load_all_catalogs(base_dir: String = "res://data") -> Dictionary:
 	var ings_doc: Dictionary = load_json_file(base_dir + "/ingredients.json")
 	var cats_doc: Dictionary = load_json_file(base_dir + "/reaction_categories.json")
 	var balance_doc: Dictionary = load_json_file(base_dir + "/balance.json")
+	var visitors_doc: Dictionary = load_json_file(base_dir + "/visitors.json")
 	var ru_doc: Dictionary = load_json_file(base_dir + "/i18n/ru.json")
 	var en_doc: Dictionary = load_json_file(base_dir + "/i18n/en.json")
 
@@ -34,6 +35,7 @@ static func load_all_catalogs(base_dir: String = "res://data") -> Dictionary:
 	var ingredients_list: Array = ings_doc.get("ingredients", []) if ings_doc != null else []
 	var ing_categories: Dictionary = ings_doc.get("categories", {}) if ings_doc != null else {}
 	var reaction_cats_list: Array = cats_doc.get("categories", []) if cats_doc != null else []
+	var visitors_list: Array = visitors_doc.get("visitors", []) if visitors_doc != null else []
 
 	var properties_by_id: Dictionary = {}
 	for p in properties_list:
@@ -66,6 +68,7 @@ static func load_all_catalogs(base_dir: String = "res://data") -> Dictionary:
 		"all_ingredient_ids": all_ingredient_ids,
 		"reaction_categories_list": reaction_cats_list,
 		"reaction_categories_by_id": reaction_categories_by_id,
+		"visitors_list": visitors_list,
 		"i18n": {
 			"ru": ru_doc if ru_doc != null else {},
 			"en": en_doc if en_doc != null else {},

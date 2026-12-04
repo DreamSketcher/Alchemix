@@ -1,52 +1,33 @@
 {
   "generator": {
-    "standard_rule_target": 44,
-    "order_pair_target": 6,
-    "catalyst_rule_target": 18,
-    "multistage_rule_target": 14,
-    "min_reachable_properties": 42,
-    "min_reachable_rare_properties": 8,
-    "min_reachable_mythic_properties": 4,
-    "validation_max_depth": 3,
-    "validation_max_states": 6000
+    "occult_relic_count": 4,
+    "min_reachable_properties": 18,
+    "min_reachable_rare_properties": 4,
+    "min_reachable_mythic_properties": 3,
+    "validation_max_depth": 4,
+    "validation_max_states": 5000
+  },
+  "shop": {
+    "starting_gold": 35,
+    "daily_rent": 12,
+    "visitors_per_day": 3,
+    "campaign_days": 7,
+    "explosion_suspicion_penalty": 12,
+    "bribe_cost": 18,
+    "bribe_suspicion_reduction": 22,
+    "free_test_drops_per_visitor": 1
   },
   "solver": {
     "default_max_depth": 4,
-    "extended_max_depth": 5,
-    "max_states": 5500,
-    "time_budget_ms": 2000,
+    "max_states": 5000,
+    "time_budget_ms": 1500,
     "cache_capacity": 16
   },
-  "puzzles": {
-    "campaign_count": 20,
-    "initial_Campaign_max_difficulty": 5,
-    "max_difficulty_level": 8,
-    "open_clues_initially": 2,
-    "total_clues_per_puzzle": 4,
-    "min_alternative_or_justified_ratio": 0.70,
-    "types": [
-      "restoration",
-      "sequence",
-      "constraints",
-      "optimization",
-      "multistage"
-    ]
-  },
   "discovery": {
-    "confirm_min_isolated_evidence": 2,
-    "mastery_min_distinct_contexts": 3,
-    "allow_hypothesis_verification": true
+    "confirm_min_isolated_evidence": 1,
+    "mastery_min_distinct_contexts": 2
   },
   "difficulty": {
-    "initial_campaign_level": 1,
-    "max_campaign_level": 8,
-    "max_hint_level": 4,
-    "fast_solve_attempts_threshold": 2,
-    "struggle_attempts_threshold": 5,
-    "stagnation_experiments_per_level": 3,
-    "failed_hypotheses_per_level": 2,
-    "min_experiments_before_first_auto_hint": 3,
-    "hint_cooldown_experiments": 2,
-    "level_decay_on_discovery": 1
+    "adaptive_hints_enabled": true
   }
 }

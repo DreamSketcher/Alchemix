@@ -2,43 +2,35 @@
   "categories": [
     {
       "id": "standard",
-      "name": "Обычное преобразование",
-      "name_ru": "Обычное преобразование",
-      "name_en": "Standard Transformation",
-      "rarity": "common",
-      "color": "#38bdf8",
-      "description_ru": "Прямое преобразование одного исходного свойства под действием добавленного компонента.",
-      "description_en": "Direct transformation of an existing property triggered by an added ingredient."
-    },
-    {
-      "id": "catalyst",
-      "name": "Катализатор",
-      "name_ru": "Катализатор",
-      "name_en": "Catalyst Reaction",
-      "rarity": "uncommon",
-      "color": "#22c55e",
-      "description_ru": "Усиливает или стабилизирует смесь только при одновременном наличии нужных свойств и отсутствии агрессивных примесей.",
-      "description_en": "Stabilizes or amplifies a mixture only when required properties coexist without forbidden impurities."
+      "name": "Природная реакция",
+      "name_ru": "Природная реакция",
+      "name_en": "Natural Law",
+      "description_ru": "Понятное превращение стихий и веществ (вода + жар = туман, кислота + железо = коррозия).",
+      "description_en": "Intuitive elemental & craft reactions (water + heat = mist, acid + iron = corrosion)."
     },
     {
       "id": "order",
-      "name": "Реакция порядка",
-      "name_ru": "Реакция порядка",
-      "name_en": "Order-Sensitive Reaction",
-      "rarity": "uncommon",
-      "color": "#f59e0b",
-      "description_ru": "Результат зависит от очерёдности ввода компонентов (например, Вода → Огонь даёт Пар, а Огонь → Вода рождает Дым).",
-      "description_en": "Outcome depends on addition order (e.g. Water → Fire yields Steam, whereas Fire → Water yields Smoke)."
+      "name": "Порядок вливания",
+      "name_ru": "Порядок вливания",
+      "name_en": "Pouring Order",
+      "description_ru": "Результат зависит от того, что было в котле первым (например, тушение живого огня водой даёт едкий дым!).",
+      "description_en": "Outcome changes with addition order (e.g. dousing active blaze with water creates choking smoke!)."
+    },
+    {
+      "id": "catalyst",
+      "name": "Сложный синтез",
+      "name_ru": "Сложный синтез",
+      "name_en": "Compound Synthesis",
+      "description_ru": "Требует одновременного сочетания нескольких свойств (туман + свечение + кристалл = незримость).",
+      "description_en": "Requires co-occurring properties in the pot (mist + glow + crystal = invisibility)."
     },
     {
       "id": "multistage",
-      "name": "Многоступенчатая реакция",
-      "name_ru": "Многоступенчатая реакция",
-      "name_en": "Multistage Synthesis",
-      "rarity": "rare",
-      "color": "#c084fc",
-      "description_ru": "Сложный синтез редких и магических свойств из предварительно полученных промежуточных фаз.",
-      "description_en": "Advanced synthesis of rare properties from previously forged intermediate states."
+      "name": "Тайна реликвии (Seed)",
+      "name_ru": "Тайна реликвии (Seed)",
+      "name_en": "Seed Relic Secret",
+      "description_ru": "Уникальные оккультные реакции 4 редких образцов, генерируемые по Seed для каждого мира.",
+      "description_en": "Unique arcane reactions of the 4 occult specimens generated deterministically per Seed."
     }
   ]
 }

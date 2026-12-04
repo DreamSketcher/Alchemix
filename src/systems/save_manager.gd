@@ -3,16 +3,16 @@ extends RefCounted
 ## Atomic JSON local persistence with checksum validation, campaign puzzle progress,
 ## v1->v2 compatibility, and automatic backup recovery.
 
-const CURRENT_SAVE_VERSION: int = 2
+const CURRENT_SAVE_VERSION: int = 3
 
 
 static func compute_payload_checksum(world_block: Dictionary, progress_block: Dictionary) -> String:
 	var sig: String = "%s|%s|%d|%d|%d" % [
 		str(world_block.get("seed", "")),
 		str(world_block.get("world_hash", "")),
-		int(progress_block.get("experiments_count", 0)),
-		int(progress_block.get("discoveries_count", 0)),
-		int(progress_block.get("solved_puzzles_count", 0)),
+		int(progress_block.get("day", progress_block.get("experiments_count", 0))),
+		int(progress_block.get("gold", progress_block.get("discoveries_count", 0))),
+		int(progress_block.get("reputation", progress_block.get("solved_puzzles_count", 0))),
 	]
 	return DeterministicRng.hash_hex_128(sig)
 
@@ -25,19 +25,25 @@ static func build_save_payload(
 	research_mgr: ResearchManager,
 	difficulty_mgr: DifficultyManager,
 	settings: Dictionary,
-	puzzle_mgr: PuzzleManager = null
+	puzzle_mgr: PuzzleManager = null,
+	shop_mgr: ShopManager = null
 ) -> Dictionary:
 	var world_block: Dictionary = {
 		"seed": str(world_def.get("seed", "")),
 		"normalized_seed": str(world_def.get("normalized_seed", "")),
-		"generator_version": str(world_def.get("generator_version", "2.0.0")),
-		"ruleset_version": str(world_def.get("ruleset_version", "2.0.0")),
+		"generator_version": str(world_def.get("generator_version", "3.0.0")),
+		"ruleset_version": str(world_def.get("ruleset_version", "3.0.0")),
 		"world_hash": str(world_def.get("world_hash", "")),
 		"rules": world_def.get("rules", []).duplicate(true),
+		"occult_secrets": world_def.get("occult_secrets", {}).duplicate(true),
 	}
 	var solved_cnt: int = puzzle_mgr.get_solved_count() if puzzle_mgr != null else 0
 	var total_puzzles: int = puzzle_mgr.get_total_count() if puzzle_mgr != null else 0
 	var progress_block: Dictionary = {
+		"day": shop_mgr.day if shop_mgr != null else 1,
+		"gold": shop_mgr.gold if shop_mgr != null else 35,
+		"reputation": shop_mgr.reputation if shop_mgr != null else 50,
+		"suspicion": shop_mgr.suspicion if shop_mgr != null else 15,
 		"experiments_count": experiment_mgr.get_experiments_count(),
 		"discoveries_count": discovery_mgr.get_total_discoveries_count(),
 		"confirmed_count": discovery_mgr.get_confirmed_or_mastered_count(),
@@ -49,6 +55,7 @@ static func build_save_payload(
 		"checksum": compute_payload_checksum(world_block, progress_block),
 		"world": world_block,
 		"progress": progress_block,
+		"shop": shop_mgr.to_dict() if shop_mgr != null else {},
 		"inventory": inventory_mgr.to_dict(),
 		"discoveries": discovery_mgr.serialize_all(),
 		"experiments": experiment_mgr.get_experiments(),
@@ -64,7 +71,7 @@ static func validate_save_payload(payload: Variant) -> Dictionary:
 	if typeof(payload) != TYPE_DICTIONARY:
 		return {"valid": false, "error": "payload_not_dictionary"}
 	var sver: int = int(payload.get("save_version", 0))
-	if sver != 1 and sver != CURRENT_SAVE_VERSION:
+	if sver < 1 or sver > CURRENT_SAVE_VERSION:
 		return {"valid": false, "error": "unsupported_save_version"}
 
 	for req in ["world", "progress", "inventory", "discoveries", "experiments", "settings"]:
