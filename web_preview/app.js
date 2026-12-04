@@ -1,1361 +1,1170 @@
 import {
-  StateCanonicalizer,
-  MixtureState,
-  CombinationSolver,
   SeedGenerator,
-  PuzzleGenerator,
-  DiscoveryManager,
-  ExperimentManager,
-  PuzzleManager,
-  SaveManager,
+  VisitorResolver,
+  ShopEngine,
 } from "./engine.js";
 
-const SAVE_KEY = "alchemix_savegame_v2";
+const STORAGE_KEY = "alchemix_shady_apothecary_v3";
 
-const state = {
-  catalogs: null,
-  locale: "ru",
-  activeScreen: "main_menu",
-  bookTab: "discoveries",
-  encTab: "substances",
-  labCatFilter: "all",
-  ordersTypeFilter: "all",
-  selectedGraphNode: "",
-  seedDraft: "48291",
-  world: null,
-  solver: new CombinationSolver(16),
-  experimentMgr: new ExperimentManager(),
-  discoveryMgr: new DiscoveryManager(),
-  puzzleMgr: new PuzzleManager(),
-  plannedSequence: [],
-  lastRunOutcome: null,
-  usageCounts: {},
-  synthesizedSamples: [],
-  discoveredProperties: {},
-  difficulty: {
-    adaptive_hints_enabled: true,
-    current_level: 1,
+const ARCHETYPE_LABELS = {
+  ru: {
+    thief: "Ночной взломщик",
+    innkeeper: "Трактирщик",
+    guard: "Городской Дозор",
+    noble: "Благородный дом",
+    smuggler: "Контрабанда",
+    witch: "Ведьмовской круг",
+    monk: "Служитель обители",
+    artisan: "Мастеровой цех",
+    inquisitor: "Ревизор Инквизиции",
+    commoner: "Житель квартала",
+    artist: "Сцена и ярмарка",
+    doctor: "Чумной лазарет",
   },
-  feedback: null,
-  flashEnergy: 0,
-  animFrameId: null,
+  en: {
+    thief: "Night Burglar",
+    innkeeper: "Innkeeper",
+    guard: "City Watch",
+    noble: "Noble House",
+    smuggler: "Contraband",
+    witch: "Coven",
+    monk: "Abbey Scribe",
+    artisan: "Guild Artisan",
+    inquisitor: "Inquisition Auditor",
+    commoner: "Townsfolk",
+    artist: "Stage & Fair",
+    doctor: "Plague Ward",
+  },
 };
 
-function esc(raw) {
-  return String(raw ?? "")
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;");
+const NATURAL_CHEATSHEET = {
+  ru: [
+    "💧 Родниковая вода → затем 🔥 Уголь саламандры = 🌫 Густой туман (а если плеснуть воду в уже горящий жар/пламя — повалит 💨 Едкий дым!)",
+    "🛢 Каменное масло + 🔥 Уголь саламандры = 🔥 Жидкое пламя",
+    "🧪 Купорос + ⚙️ Железная окалина = 🧪 Коррозия (съедает замки и железо)",
+    "💧 Родниковая вода + 🌋 Чёрная сера = 🧪 Едкость + 💨 Дым (а ❄️ Морозная соль очищает Дым и гасит Нестабильность котла!)",
+    "🍯 Дикий мёд + ❄️ Морозная соль = 💎 Очищение (нейтрализует Яд и Кислоту)",
+    "🍷 Виноградный спирт + 🌿 Сон-трава = 🌀 Забвение (стирает недавнюю память)",
+    "🍄 Бледная поганка + 🌿 Сон-трава = 💀 Мнимая смерть (убирает смертельный Яд, оставляя летаргию!)",
+    "🌫 Туман + ✨ Светлячковая пыль + ❄️ Морозная соль = 👤 Незримость (гасит предательское свечение!)",
+    "🍷 Виноградный спирт + 🍯 Дикий мёд + ✨ Светлячковая пыль = 👁 Сыворотка правды",
+    "🛢 Каменное масло + ⚙️ Железная окалина + ✨ Светлячковая пыль = 🪙 Ложное золото",
+  ],
+  en: [
+    "💧 Spring Water → then 🔥 Salamander Coal = 🌫 Dense Mist (pouring water onto active Heat/Blaze erupts into 💨 Acrid Smoke!)",
+    "🛢 Rock Oil + 🔥 Salamander Coal = 🔥 Liquid Blaze",
+    "🧪 Vitriol + ⚙️ Iron Scale = 🧪 Corrosion (eats iron locks)",
+    "💧 Spring Water + 🌋 Black Sulfur = 🧪 Acid + 💨 Smoke (❄️ Frost Salt clears Smoke & lowers Cauldron Instability!)",
+    "🍯 Wild Honey + ❄️ Frost Salt = 💎 Purification (cleanses Poison & Acid)",
+    "🍷 Grape Spirit + 🌿 Dreamleaf = 🌀 Oblivion (wipes recent memory)",
+    "🍄 Pale Toadstool + 🌿 Dreamleaf = 💀 Feigned Death (neutralizes raw Poison into Lethargy!)",
+    "🌫 Mist + ✨ Firefly Dust + ❄️ Frost Salt = 👤 Invisibility (quenches visible Glow!)",
+    "🍷 Grape Spirit + 🍯 Wild Honey + ✨ Firefly Dust = 👁 Truth Serum",
+    "🛢 Rock Oil + ⚙️ Iron Scale + ✨ Firefly Dust = 🪙 Fool's Gold",
+  ],
+};
+
+let catalogs = null;
+let shop = null;
+let locale = "ru";
+let shelfFilter = "all";
+let sfxEnabled = true;
+let audioCtx = null;
+let toastTimer = null;
+
+// Procedural WebAudio synthesizer for tactile workshop feedback (zero external files)
+function playSfx(kind) {
+  if (!sfxEnabled) return;
+  try {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      audioCtx = new Ctx();
+    }
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (kind === "pour") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(540, now + 0.11);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    } else if (kind === "react") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(880, now + 0.22);
+      gain.gain.setValueAtTime(0.11, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.start(now);
+      osc.stop(now + 0.26);
+    } else if (kind === "coin") {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(980, now);
+      osc.frequency.setValueAtTime(1318, now + 0.07);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    } else if (kind === "boom") {
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(150, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.38);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+      osc.start(now);
+      osc.stop(now + 0.42);
+    }
+  } catch (_e) {
+    // Ignore autoplay restrictions
+  }
+}
+
+function showToast(msg, isDanger = false) {
+  const host = document.getElementById("toast-area");
+  if (!host) return;
+  host.innerHTML = `<div class="toast-banner ${isDanger ? "toast-boom" : ""}">${msg}</div>`;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => {
+    host.innerHTML = "";
+  }, 4200);
+}
+
+function propName(pid) {
+  const meta = catalogs.propertiesById[pid];
+  if (!meta) return pid;
+  return meta[`name_${locale}`] || meta.name_ru || pid;
+}
+
+function ingName(iid) {
+  const meta = catalogs.ingredientsById[iid];
+  if (!meta) return iid;
+  return meta[`name_${locale}`] || meta.name_ru || iid;
+}
+
+function saveToStorage() {
+  try {
+    const payload = { ...shop.serialize(), locale, sfxEnabled };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch (_e) {
+    // Ignore storage quota errors
+  }
+}
+
+function loadFromStorage() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return false;
+    const parsed = JSON.parse(raw);
+    if (parsed.locale === "en" || parsed.locale === "ru") locale = parsed.locale;
+    if (typeof parsed.sfxEnabled === "boolean") sfxEnabled = parsed.sfxEnabled;
+    return shop.restore(parsed);
+  } catch (_e) {
+    return false;
+  }
 }
 
 async function loadCatalogs() {
-  const [worldConfig, propsDoc, ingsDoc, catsDoc, balance, ru, en] = await Promise.all([
+  const [worldConfig, propsDoc, ingsDoc, visitorsDoc, balance, ru, en] = await Promise.all([
     fetch("/data/world_config.json").then((r) => r.json()),
     fetch("/data/properties.json").then((r) => r.json()),
     fetch("/data/ingredients.json").then((r) => r.json()),
-    fetch("/data/reaction_categories.json").then((r) => r.json()),
+    fetch("/data/visitors.json").then((r) => r.json()),
     fetch("/data/balance.json").then((r) => r.json()),
     fetch("/data/i18n/ru.json").then((r) => r.json()),
     fetch("/data/i18n/en.json").then((r) => r.json()),
   ]);
 
   const propertiesById = {};
-  for (const p of propsDoc.properties) propertiesById[p.id] = p;
-
+  for (const p of propsDoc.properties || []) propertiesById[p.id] = p;
   const ingredientsById = {};
-  const baseIds = [];
-  const allIds = [];
-  for (const ing of ingsDoc.ingredients) {
-    ingredientsById[ing.id] = ing;
-    allIds.push(ing.id);
-    if (ing.is_base) baseIds.push(ing.id);
-  }
-
-  const reactionCategoriesById = {};
-  for (const rc of catsDoc.categories) reactionCategoriesById[rc.id] = rc;
+  for (const ing of ingsDoc.ingredients || []) ingredientsById[ing.id] = ing;
 
   return {
     worldConfig,
-    balance,
-    propertiesList: propsDoc.properties,
+    propertiesList: propsDoc.properties || [],
     propertiesById,
-    propertyCategories: propsDoc.categories,
-    ingredientsList: ingsDoc.ingredients,
-    ingredientsById,
+    ingredientsList: ingsDoc.ingredients || [],
     ingredientCategories: ingsDoc.categories || {},
-    baseIds,
-    allIds,
-    reactionCategoriesList: catsDoc.categories,
-    reactionCategoriesById,
-    i18n: { ru, en },
+    ingredientsById,
+    visitorsList: visitorsDoc.visitors || [],
+    balance,
+    i18n: { ru: ru.strings || {}, en: en.strings || {} },
   };
 }
 
 function t(key, params = {}) {
-  const table = state.catalogs.i18n[state.locale] || state.catalogs.i18n.ru;
-  let str = table[key] ?? state.catalogs.i18n.ru[key] ?? key;
+  let str = catalogs?.i18n?.[locale]?.[key] || catalogs?.i18n?.ru?.[key] || key;
   for (const [k, v] of Object.entries(params)) {
     str = str.replaceAll(`{${k}}`, String(v));
   }
   return str;
 }
 
-function propName(id) {
-  const p = state.catalogs.propertiesById[id];
-  return p ? p[`name_${state.locale}`] || p.name || id : id;
-}
+function renderAll() {
+  renderHeader();
+  const phase = shop.phase;
+  document.getElementById("phase-day").classList.toggle("hidden", phase !== "day");
+  document.getElementById("phase-night").classList.toggle("hidden", phase !== "night");
+  document.getElementById("phase-ending").classList.toggle(
+    "hidden",
+    phase === "day" || phase === "night"
+  );
 
-function propDesc(id) {
-  const p = state.catalogs.propertiesById[id];
-  return p ? p[`description_${state.locale}`] || p.description_ru || "" : "";
-}
-
-function ingName(id) {
-  const ing = state.catalogs.ingredientsById[id];
-  return ing ? ing[`name_${state.locale}`] || ing.name || id : id;
-}
-
-function ingDesc(id) {
-  const ing = state.catalogs.ingredientsById[id];
-  return ing ? ing[`description_${state.locale}`] || ing.description_ru || "" : "";
-}
-
-function propCatName(catId) {
-  const c = state.catalogs.propertyCategories[catId];
-  return c ? c[`name_${state.locale}`] || c.name || catId : catId;
-}
-
-function ingCatName(catId) {
-  const c = state.catalogs.ingredientCategories[catId];
-  return c ? c[`name_${state.locale}`] || c.name || catId : catId;
-}
-
-function reactCatName(catId) {
-  const c = state.catalogs.reactionCategoriesById[catId];
-  return c ? c[`name_${state.locale}`] || c.name || catId : t(`cat_${catId}`);
-}
-
-function formatDiagnostic(diag) {
-  switch (diag.code) {
-    case "target_property_met":
-      return t("diag_met", { prop: propName(diag.property) });
-    case "property_lost":
-      return t("diag_lost", { prop: propName(diag.property) });
-    case "target_property_missing":
-      return t("diag_missing", { prop: propName(diag.property) });
-    case "forbidden_property_present":
-      return t("diag_forbidden", { prop: propName(diag.property) });
-    case "unwanted_instability":
-      return t("diag_instability");
-    case "max_operations_exceeded":
-      return t("diag_ops_exceeded", { used: diag.used, max: diag.max });
-    case "required_category_missing":
-      return t("diag_cat_missing", { cat: ingCatName(diag.category) });
-    case "puzzle_solved":
-      return t("diag_solved");
-    default:
-      return diag.detail || diag.code;
+  if (phase === "day") {
+    renderDayWorkshop();
+  } else if (phase === "night") {
+    renderNightPhase();
+  } else {
+    renderEndingPhase();
   }
 }
 
-function seedIntrinsicResearch() {
-  state.discoveredProperties = {};
-  for (const ing of state.catalogs.ingredientsList) {
-    for (const pid of ing.properties) {
-      if (!state.discoveredProperties[pid]) {
-        state.discoveredProperties[pid] = {
-          property_id: pid,
-          source: "intrinsic",
-          first_experiment_id: "",
-        };
-      }
+function renderHeader() {
+  document.getElementById("hdr-subtitle").textContent =
+    locale === "ru"
+      ? `Лавка в Вересковом переулке · Seed: ${shop.world.seed}`
+      : `Heather Alley Apothecary · Seed: ${shop.world.seed}`;
+
+  const vp = shop.getVisitorProgress();
+  const dayText =
+    locale === "ru"
+      ? `День ${shop.day}${shop.endlessMode ? " (∞)" : "/7"} · ${
+          shop.phase === "day" ? `Гость ${vp.current}/${vp.total}` : "Вечер"
+        }`
+      : `Day ${shop.day}${shop.endlessMode ? " (∞)" : "/7"} · ${
+          shop.phase === "day" ? `Visitor ${vp.current}/${vp.total}` : "Night"
+        }`;
+  document.getElementById("val-day").textContent = dayText;
+  document.getElementById("val-gold").textContent = `${shop.gold} 🪙`;
+  document.getElementById("val-rep").textContent =
+    locale === "ru" ? `Репутация: ${shop.reputation}` : `Rep: ${shop.reputation}`;
+  document.getElementById("val-sus").textContent =
+    locale === "ru" ? `Дозор: ${shop.suspicion}%` : `Watch: ${shop.suspicion}%`;
+
+  const susFill = document.getElementById("sus-mini-fill");
+  susFill.style.width = `${Math.min(100, Math.max(0, shop.suspicion))}%`;
+  document.getElementById("meter-sus").classList.toggle("danger-pulse", shop.suspicion >= 65);
+
+  const recCount = shop.discoveredRecipes.length + Object.keys(shop.revealedOccult).length;
+  document.getElementById("btn-open-grimoire").textContent =
+    locale === "ru" ? `📖 Гримуар (${recCount})` : `📖 Grimoire (${recCount})`;
+  document.getElementById("btn-sfx-toggle").textContent = sfxEnabled ? "🔊" : "🔇";
+  document.getElementById("btn-lang-toggle").textContent = locale.toUpperCase();
+}
+
+function renderDayWorkshop() {
+  // 1. Last visitor departure echo
+  const echoEl = document.getElementById("last-feedback-card");
+  const fb = shop.lastVisitorFeedback;
+  if (fb) {
+    echoEl.className = `feedback-echo outcome-${fb.outcome}`;
+    const vName = fb[`visitor_name_${locale}`] || fb.visitor_name_ru;
+    const vReply = fb[`reply_${locale}`] || fb.reply_ru;
+    const badgeMap = {
+      twist: locale === "ru" ? "✨ ХИТРОСТЬ МАСТЕРА!" : "✨ MASTER TWIST!",
+      clean: locale === "ru" ? "✓ Чистая сделка" : "✓ Clean Deal",
+      tainted: locale === "ru" ? "⚠️ С побочным эффектом!" : "⚠️ Tainted Brew!",
+      wrong: locale === "ru" ? "✕ Скандал у прилавка" : "✕ Botched Brew",
+      refuse: locale === "ru" ? "🚪 Отказ" : "🚪 Turned Away",
+    };
+    const giftNote = fb.gift_ingredient
+      ? locale === "ru"
+        ? ` · 🎁 Подарок: ${ingName(fb.gift_ingredient)}!`
+        : ` · 🎁 Gift: ${ingName(fb.gift_ingredient)}!`
+      : "";
+    echoEl.innerHTML = `
+      <div>
+        <strong>${fb.portrait} ${vName} — ${badgeMap[fb.outcome] || ""}</strong>
+        <div>${vReply}</div>
+      </div>
+      <div style="white-space:nowrap;font-weight:700;color:var(--brass-bright);">
+        ${fb.pay > 0 ? `+${fb.pay} 🪙` : "0 🪙"}${giftNote}
+      </div>
+    `;
+  } else {
+    echoEl.classList.add("hidden");
+  }
+
+  // 2. Current visitor at the shutter
+  const vis = shop.getCurrentVisitor();
+  if (vis) {
+    const vp = shop.getVisitorProgress();
+    const archLabel =
+      ARCHETYPE_LABELS[locale]?.[vis.archetype] || vis.archetype || "Visitor";
+    document.getElementById("vis-archetype-badge").textContent = archLabel;
+    document.getElementById("vis-counter-badge").textContent =
+      locale === "ru"
+        ? `Гость ${vp.current} из ${vp.total} · до ~${vis.base_pay} 🪙`
+        : `Visitor ${vp.current} of ${vp.total} · ~${vis.base_pay} 🪙`;
+    document.getElementById("vis-portrait").textContent = vis.portrait || "🧪";
+    document.getElementById("vis-name").textContent =
+      vis[`name_${locale}`] || vis.name_ru;
+    document.getElementById("vis-quote").textContent =
+      vis[`quote_${locale}`] || vis.quote_ru;
+    document.getElementById("vis-hint").textContent =
+      vis[`hint_${locale}`] || vis.hint_ru;
+  }
+
+  // 3. Cauldron readout & buttons
+  document.getElementById("cauldron-title").textContent =
+    locale === "ru" ? "Медный котёл на углях" : "Copper Cauldron over Coals";
+  document.getElementById("instability-label").textContent =
+    locale === "ru" ? "Нестабильность:" : "Instability:";
+
+  const pips = [0, 1, 2]
+    .map((idx) => (idx < shop.potInstability ? "⚡" : "○"))
+    .join(" ");
+  document.getElementById("instability-pips").textContent = pips;
+  document
+    .getElementById("instability-box")
+    .classList.toggle("instab-warn", shop.potInstability >= 2);
+
+  if (shop.potIngredients.length === 0) {
+    document.getElementById("pot-step-trail").textContent =
+      locale === "ru"
+        ? "Шаги (0/5): котёл пуст — нажми на склянку справа, чтобы плеснуть в котёл"
+        : "Steps (0/5): cauldron empty — click any bottle on the shelf to pour";
+  } else {
+    const names = shop.potIngredients
+      .map((id) => `${catalogs.ingredientsById[id]?.icon || "•"} ${ingName(id)}`)
+      .join(" → ");
+    document.getElementById("pot-step-trail").textContent =
+      locale === "ru"
+        ? `В котле (${shop.potIngredients.length}/5): ${names}`
+        : `In pot (${shop.potIngredients.length}/5): ${names}`;
+  }
+
+  document.getElementById("potion-sensory").textContent =
+    VisitorResolver.describePotionSensory(
+      shop.potState.properties,
+      catalogs.propertiesById,
+      locale
+    );
+
+  const propsWrap = document.getElementById("potion-props-list");
+  propsWrap.innerHTML = "";
+  for (const pid of shop.potState.properties) {
+    const pMeta = catalogs.propertiesById[pid] || {};
+    const chip = document.createElement("span");
+    chip.className = "prop-chip";
+    chip.style.borderColor = pMeta.color || "#d4a445";
+    chip.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:${
+      pMeta.color || "#d4a445"
+    }"></span>${propName(pid)}`;
+    propsWrap.appendChild(chip);
+  }
+
+  // Subtle alchemist's intuition preview of how the brew looks for this customer
+  const verdictEl = document.getElementById("potion-verdict-hint");
+  verdictEl.className = "verdict-preview";
+  if (vis && shop.potIngredients.length > 0) {
+    const preview = VisitorResolver.evaluatePotionForVisitor(vis, shop.potState.properties);
+    if (preview.outcome === "twist") {
+      verdictEl.classList.add("v-twist");
+      verdictEl.textContent =
+        locale === "ru"
+          ? "✨ Глаз мастера: в котле готов ХИТРЫЙ ПОВОРОТ заказа!"
+          : "✨ Master's Eye: this brew triggers a clever TWIST!";
+    } else if (preview.outcome === "clean") {
+      verdictEl.classList.add("v-clean");
+      verdictEl.textContent =
+        locale === "ru"
+          ? "✓ Чистый состав: гость получит ровно то, о чём просил, без дурных примесей."
+          : "✓ Pure draught: fulfills the request cleanly with zero unwanted side effects.";
+    } else if (preview.outcome === "tainted") {
+      verdictEl.classList.add("v-tainted");
+      const badNames = preview.tainted_by.map((p) => propName(p)).join(", ");
+      verdictEl.textContent =
+        locale === "ru"
+          ? `⚠️ Осторожно: заказ выполнен, но в зелье осталась опасная примесь (${badNames})!`
+          : `⚠️ Warning: core effect ready, but tainted by side effect (${badNames})!`;
+    } else {
+      verdictEl.textContent =
+        locale === "ru"
+          ? "Пока не хватает нужного свойства заказа — добавь реагент или слей в сток."
+          : "Missing the requested effect — add a reagent or drain the pot.";
     }
+  } else {
+    verdictEl.textContent = "";
   }
+
+  const serveBtn = document.getElementById("btn-serve");
+  const dumpBtn = document.getElementById("btn-dump");
+  const refuseBtn = document.getElementById("btn-refuse");
+  serveBtn.disabled = shop.potIngredients.length === 0;
+  dumpBtn.disabled = shop.potIngredients.length === 0;
+  serveBtn.textContent = t("btn_serve");
+  dumpBtn.textContent = t("btn_dump");
+  refuseBtn.textContent = t("btn_refuse");
+
+  // 4. Shelves
+  renderBottleShelves();
 }
 
-function createNewWorld(seedInput) {
-  const { worldConfig, balance, propertiesList, propertiesById, ingredientsList, ingredientsById, baseIds, allIds } =
-    state.catalogs;
+function renderBottleShelves() {
+  document.getElementById("shelf-title").textContent = t("shelf_title");
+  document.getElementById("litmus-indicator").textContent =
+    locale === "ru"
+      ? `🔍 Бесплатная проба лакмусом для Тайн Seed: ${shop.testDropsLeft}`
+      : `🔍 Free Litmus Test Drop for Seed Relics: ${shop.testDropsLeft}`;
 
-  state.world = SeedGenerator.generateWorld(
-    seedInput,
-    worldConfig.generator_version || "2.0.0",
-    propertiesList,
-    ingredientsList,
-    worldConfig,
-    balance
-  );
+  const filterLabels =
+    locale === "ru"
+      ? { all: "Все (16)", base: "Основы", reagent: "Реагенты", occult: "Тайны Seed" }
+      : { all: "All (16)", base: "Bases", reagent: "Reagents", occult: "Seed Relics" };
+  document.querySelectorAll("#shelf-filters .filter-pill").forEach((btn) => {
+    const f = btn.dataset.filter;
+    btn.textContent = filterLabels[f] || f;
+    btn.classList.toggle("active", f === shelfFilter);
+  });
 
-  const generatedPuzzles = PuzzleGenerator.generateCampaignPuzzles(
-    state.world,
-    propertiesById,
-    ingredientsById,
-    baseIds,
-    worldConfig,
-    balance
-  );
+  const container = document.getElementById("shelves-container");
+  container.innerHTML = "";
 
-  state.solver.clearCache();
-  state.solver.resetCancel();
-  state.discoveryMgr.clear();
-  state.discoveryMgr.configure(balance.discovery || {});
-  state.experimentMgr.resetAll();
-  state.experimentMgr.configure(state.world, ingredientsById, worldConfig);
-  state.puzzleMgr.configureCampaign(generatedPuzzles, balance.puzzles || {});
-
-  state.usageCounts = {};
-  for (const id of allIds) state.usageCounts[id] = 0;
-  state.synthesizedSamples = [];
-  seedIntrinsicResearch();
-  state.plannedSequence = [];
-  state.lastRunOutcome = null;
-  state.feedback = null;
-  state.selectedGraphNode = "";
-
-  persistState();
-}
-
-function persistState() {
-  if (!state.world) return;
-  const payload = SaveManager.buildPayload(
-    state.world,
-    state.experimentMgr.getExperiments(),
-    state.discoveryMgr.serializeAll(),
+  const groups = [
     {
-      usage_counts: state.usageCounts,
-      synthesized_samples: state.synthesizedSamples,
+      id: "base",
+      title:
+        locale === "ru"
+          ? "Полка I — Жидкие основы"
+          : "Shelf I — Liquid Bases",
     },
-    { discovered_properties: state.discoveredProperties },
-    state.difficulty,
     {
-      adaptive_hints: state.difficulty.adaptive_hints_enabled,
-      locale: state.locale,
+      id: "reagent",
+      title:
+        locale === "ru"
+          ? "Полка II — Травы, соли и минералы"
+          : "Shelf II — Herbs, Salts & Minerals",
     },
-    state.puzzleMgr.toDict()
-  );
-  SaveManager.saveAtomicToStorage(localStorage, payload, SAVE_KEY);
-}
-
-function restoreFromSaved() {
-  const loaded = SaveManager.loadWithBackupRecoveryFromStorage(localStorage, SAVE_KEY);
-  if (!loaded.ok) return false;
-  const d = loaded.data;
-  const { worldConfig, balance, propertiesById, ingredientsById, baseIds } = state.catalogs;
-
-  state.world = d.world;
-  if (d.settings?.locale) state.locale = d.settings.locale;
-  state.difficulty.adaptive_hints_enabled = d.settings?.adaptive_hints ?? true;
-
-  const generatedPuzzles = PuzzleGenerator.generateCampaignPuzzles(
-    state.world,
-    propertiesById,
-    ingredientsById,
-    baseIds,
-    worldConfig,
-    balance
-  );
-
-  state.solver.clearCache();
-  state.experimentMgr.resetAll();
-  state.experimentMgr.configure(state.world, ingredientsById, worldConfig);
-  state.experimentMgr.restoreExperiments(d.experiments || []);
-  state.discoveryMgr.configure(balance.discovery || {});
-  state.discoveryMgr.restoreFromArray(d.discoveries || []);
-  state.puzzleMgr.configureCampaign(generatedPuzzles, balance.puzzles || {});
-  state.puzzleMgr.restoreFromDict(d.puzzles || {});
-
-  state.usageCounts = d.inventory?.usage_counts || {};
-  state.synthesizedSamples = d.inventory?.synthesized_samples || [];
-  seedIntrinsicResearch();
-  if (d.research?.discovered_properties) {
-    Object.assign(state.discoveredProperties, d.research.discovered_properties);
-  }
-  state.plannedSequence = [];
-  state.lastRunOutcome = null;
-  return true;
-}
-
-function peekSavedSummary() {
-  const loaded = SaveManager.loadWithBackupRecoveryFromStorage(localStorage, SAVE_KEY);
-  if (!loaded.ok) return { exists: false };
-  const p = loaded.data.progress || {};
-  return {
-    exists: true,
-    seed: loaded.data.world.seed,
-    experiments: p.experiments_count || 0,
-    discoveries: p.discoveries_count || 0,
-    solved: p.solved_puzzles_count || 0,
-    totalPuzzles: p.total_puzzles_count || 20,
-  };
-}
-
-// --- Recipe Sequence Composer Actions ---
-function addIngredientToComposer(ingId) {
-  const activeOrder = state.puzzleMgr.getActivePlayerView();
-  const hardMax = state.catalogs.worldConfig.max_experiment_components || 6;
-  const orderMax = activeOrder?.constraints?.max_operations ?? hardMax;
-  const limit = Math.min(hardMax, orderMax);
-  if (state.plannedSequence.length >= limit) {
-    state.feedback = { type: "warn", text: t("err_max_components", { max: limit }) };
-    render();
-    return;
-  }
-  state.plannedSequence.push(ingId);
-  state.feedback = null;
-  render();
-}
-
-function removeComposerSlot(idx) {
-  state.plannedSequence.splice(idx, 1);
-  render();
-}
-
-function swapComposerSlots(idxA, idxB) {
-  if (
-    idxA >= 0 &&
-    idxB >= 0 &&
-    idxA < state.plannedSequence.length &&
-    idxB < state.plannedSequence.length
-  ) {
-    const tmp = state.plannedSequence[idxA];
-    state.plannedSequence[idxA] = state.plannedSequence[idxB];
-    state.plannedSequence[idxB] = tmp;
-    render();
-  }
-}
-
-function executePlannedSequence() {
-  const minOps = state.catalogs.worldConfig.min_experiment_components || 2;
-  if (state.plannedSequence.length < minOps) {
-    state.feedback = { type: "warn", text: t("err_min_components", { min: minOps }) };
-    render();
-    return;
-  }
-
-  const baseId = state.plannedSequence[0];
-  const tail = state.plannedSequence.slice(1);
-  const expRes = state.experimentMgr.runCompleteExperiment(baseId, tail);
-
-  if (!expRes.ok) {
-    state.lastRunOutcome = { ok: false, error: expRes.error, orderEvaluation: { diagnostics: [] } };
-    state.feedback = { type: "danger", text: t("err_overflow") };
-    render();
-    return;
-  }
-
-  const expRec = expRes.experiment;
-  const steps = expRes.steps;
-
-  for (const iid of state.plannedSequence) {
-    state.usageCounts[iid] = (state.usageCounts[iid] || 0) + 1;
-  }
-  const sampleKey = StateCanonicalizer.toKey(expRec.result);
-  if (!state.synthesizedSamples.some((s) => s.key === sampleKey)) {
-    state.synthesizedSamples.push({
-      key: sampleKey,
-      properties: expRec.result.slice(),
-      first_experiment_id: expRec.id,
-    });
-  }
-  for (const pid of expRec.result) {
-    if (!state.discoveredProperties[pid]) {
-      state.discoveredProperties[pid] = {
-        property_id: pid,
-        source: "experiment",
-        first_experiment_id: expRec.id,
-      };
-    }
-  }
-
-  const discEvents = state.discoveryMgr.registerExperimentSteps(expRec.id, steps);
-
-  const simForEval = {
-    ok: true,
-    initial_state: MixtureState.fromProperties(expRec.initial_properties, 0),
-    final_state: MixtureState.fromProperties(expRec.result, tail.length),
-    steps,
-  };
-  const orderEval = state.puzzleMgr.evaluateActiveOrderAttempt(
-    state.plannedSequence,
-    simForEval,
-    state.catalogs.ingredientsById,
-    state.difficulty.adaptive_hints_enabled
-  );
-
-  state.lastRunOutcome = {
-    ok: true,
-    experiment: expRec,
-    steps,
-    discoveryEvents: discEvents,
-    orderEvaluation: orderEval,
-  };
-  state.flashEnergy = 1.0;
-
-  if (orderEval.newly_solved) {
-    state.feedback = { type: "success", text: t("diag_solved") };
-  } else {
-    state.feedback = null;
-  }
-
-  persistState();
-  render();
-}
-
-function requestClueOrHint() {
-  const unlocked = state.puzzleMgr.unlockNextClue();
-  if (unlocked) {
-    const txt = unlocked[`text_${state.locale}`] || unlocked.text_ru;
-    state.feedback = { type: "gold", text: `💡 ${txt}` };
-    persistState();
-  } else {
-    const active = state.puzzleMgr.getActivePlayerView();
-    const firstClue = active?.visible_clues?.[0];
-    const txt = firstClue ? firstClue[`text_${state.locale}`] || firstClue.text_ru : t("hint_none");
-    state.feedback = { type: "info", text: `💡 ${txt}` };
-  }
-  render();
-}
-
-// --- Rendering ---
-function renderChrome() {
-  document.getElementById("header-subtitle").textContent = t("app_subtitle");
-  const seedPill = document.getElementById("header-seed-pill");
-  if (state.world) {
-    seedPill.textContent = `Seed: ${state.world.seed} • ${state.puzzleMgr.getSolvedCount()}/${state.puzzleMgr.getTotalCount()} ★`;
-  } else {
-    seedPill.textContent = "Seed: —";
-  }
-  document.getElementById("quick-lang-btn").textContent = state.locale.toUpperCase();
-
-  const navItems = [
-    ["main_menu", "🏛", "nav_menu"],
-    ["laboratory", "⚗", "nav_lab"],
-    ["orders", "📜", "nav_orders"],
-    ["discovery_book", "📖", "nav_book"],
-    ["encyclopedia", "🔮", "nav_encyclopedia"],
-    ["reaction_map", "🕸", "nav_map"],
-    ["world_info", "🧭", "nav_world"],
-    ["settings", "⚙", "nav_settings"],
+    {
+      id: "occult",
+      title:
+        locale === "ru"
+          ? "Полка III — Тайные реликвии этого мира (Seed)"
+          : "Shelf III — Occult Relics of this Seed",
+    },
   ];
 
-  const navEl = document.getElementById("bottom-nav");
-  navEl.innerHTML = navItems
-    .map(
-      ([id, ico, key]) => `
-      <button type="button" class="nav-btn ${state.activeScreen === id ? "active" : ""}" data-nav="${id}">
-        <span class="nav-ico">${ico}</span>
-        <span>${esc(t(key))}</span>
-      </button>`
-    )
-    .join("");
+  for (const grp of groups) {
+    if (shelfFilter !== "all" && shelfFilter !== grp.id) continue;
+    const items = catalogs.ingredientsList.filter((i) => i.category === grp.id);
+    const wrap = document.createElement("div");
+    const heading = document.createElement("div");
+    heading.className = "shelf-group-title";
+    heading.textContent = grp.title;
+    wrap.appendChild(heading);
 
-  navEl.querySelectorAll("[data-nav]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const target = btn.dataset.nav;
-      if (!state.world && target !== "main_menu" && target !== "settings") {
-        createNewWorld(state.seedDraft || "48291");
-      }
-      state.activeScreen = target;
-      state.feedback = null;
-      render();
-    });
-  });
-}
+    const grid = document.createElement("div");
+    grid.className = "shelf-cards-grid";
 
-function renderMainMenu(host) {
-  const saved = peekSavedSummary();
-  const presets = state.catalogs.worldConfig.preset_seeds || ["48291"];
+    for (const ing of items) {
+      const qty = shop.stockById[ing.id] || 0;
+      const isOcc = Boolean(ing.is_occult);
+      const isKnownOcc = Boolean(shop.revealedOccult[ing.id]);
+      const card = document.createElement("div");
+      card.className = `bottle-card ${isOcc ? "bottle-occult" : ""} ${
+        qty <= 0 ? "bottle-empty" : ""
+      }`;
 
-  host.innerHTML = `
-    <section class="card card-gold">
-      <h1 class="section-title" style="font-size:1.35rem;color:var(--gold)">⚗ ${esc(t("app_title"))}</h1>
-      <p class="muted-text">${esc(t("app_subtitle"))}</p>
-      <div class="flow">
-        <span class="badge">24 ${state.locale === "ru" ? "ингредиента" : "ingredients"}</span>
-        <span class="badge">50 ${state.locale === "ru" ? "свойств" : "properties"}</span>
-        <span class="badge">20 ${state.locale === "ru" ? "заказов на Seed" : "orders / Seed"}</span>
-      </div>
-    </section>
-
-    <section class="card">
-      ${
-        saved.exists
-          ? `
-        <p class="muted-text" style="color:var(--text)">${esc(
-          t("menu_saved_summary", {
-            seed: saved.seed,
-            exp: saved.experiments,
-            disc: saved.discoveries,
-            solved: saved.solved,
-            total_puzzles: saved.totalPuzzles,
+      let propsHtml = "";
+      if (isOcc && !isKnownOcc) {
+        propsHtml = `<span class="mini-prop" style="border-left-color:#c084fc;color:#e9d5ff;">${t(
+          "occult_unknown"
+        )}</span>`;
+      } else if (isOcc && isKnownOcc) {
+        const sec = shop.world.occult_secrets[ing.id] || {};
+        propsHtml = `
+          <span class="mini-prop" style="border-left-color:#c084fc;color:#f3e8ff;">
+            ${propName(sec.trigger_property)} → <strong>${propName(sec.gift_property)}</strong>
+          </span>
+          <span class="mini-prop">+${propName(sec.solo_property)}</span>
+        `;
+      } else {
+        propsHtml = (ing.properties || [])
+          .map((pid) => {
+            const col = catalogs.propertiesById[pid]?.color || "#d4a445";
+            return `<span class="mini-prop" style="border-left-color:${col}">${propName(
+              pid
+            )}</span>`;
           })
-        )}</p>
-        <button type="button" class="btn btn-primary" id="btn-continue">${esc(t("menu_continue"))}</button>`
-          : `<p class="muted-text">${esc(t("menu_no_save"))}</p>`
+          .join("");
       }
-    </section>
 
-    <section class="card">
-      <h2 class="section-title">${esc(t("menu_seed_label"))}</h2>
-      <div class="row">
-        <input id="seed-input" class="seed-input" type="text" value="${esc(state.seedDraft)}" placeholder="${esc(t("menu_seed_placeholder"))}" />
-        <button type="button" class="btn" id="btn-rand-seed">${esc(t("menu_random_seed"))}</button>
-      </div>
-      <div class="muted-text">${esc(t("menu_presets"))}</div>
-      <div class="flow">
-        ${presets
-          .map(
-            (p) =>
-              `<button type="button" class="btn btn-sm" data-preset="${esc(p)}">${esc(p)}</button>`
-          )
-          .join("")}
-      </div>
-      <button type="button" class="btn btn-success" id="btn-start-world">${esc(t("menu_create_world"))}</button>
-    </section>
-  `;
-
-  const seedInput = host.querySelector("#seed-input");
-  seedInput.addEventListener("input", () => {
-    state.seedDraft = seedInput.value;
-  });
-
-  host.querySelector("#btn-rand-seed").addEventListener("click", () => {
-    state.seedDraft = `ALX-${Math.floor(10000 + Math.random() * 89999)}`;
-    render();
-  });
-
-  host.querySelectorAll("[data-preset]").forEach((b) => {
-    b.addEventListener("click", () => {
-      state.seedDraft = b.dataset.preset;
-      render();
-    });
-  });
-
-  host.querySelector("#btn-start-world").addEventListener("click", () => {
-    createNewWorld(state.seedDraft || "48291");
-    state.activeScreen = "orders";
-    render();
-  });
-
-  const contBtn = host.querySelector("#btn-continue");
-  if (contBtn) {
-    contBtn.addEventListener("click", () => {
-      if (restoreFromSaved()) {
-        state.activeScreen = "laboratory";
-        render();
+      if (ing.volatile > 0) {
+        propsHtml += `<span class="mini-vol hot" title="Повышает нестабильность котла">⚡+${ing.volatile}</span>`;
+      } else if (ing.volatile < 0) {
+        propsHtml += `<span class="mini-vol cool" title="Успокаивает котёл">❄️${ing.volatile}</span>`;
       }
-    });
-  }
-}
 
-function renderLaboratory(host) {
-  const activeOrder = state.puzzleMgr.getActivePlayerView();
-  const seq = state.plannedSequence;
-  const hardMax = state.catalogs.worldConfig.max_experiment_components || 6;
-  const maxOps = activeOrder ? Math.min(hardMax, activeOrder.constraints?.max_operations || hardMax) : hardMax;
-
-  const orderBannerHtml = activeOrder
-    ? `
-    <section class="card ${activeOrder.solved ? "card-success" : "card-gold"}">
-      <div class="row-between">
-        <strong style="font-size:0.92rem;color:var(--gold)">${esc(
-          activeOrder[`title_${state.locale}`] || activeOrder.title_ru
-        )}</strong>
-        <button type="button" class="btn btn-sm" id="btn-goto-orders">${esc(t("nav_orders"))} →</button>
-      </div>
-      <div class="flow">
-        ${(activeOrder.goal?.required_properties || [])
-          .map(
-            (pid) =>
-              `<span class="badge" style="border-color:var(--success);color:#86efac">✓ ${esc(propName(pid))}</span>`
-          )
-          .join("")}
-        ${(activeOrder.goal?.forbidden_properties || [])
-          .map(
-            (pid) =>
-              `<span class="badge" style="border-color:var(--danger);color:#fca5a5">✕ ${esc(propName(pid))}</span>`
-          )
-          .join("")}
-        <span class="badge" style="border-color:var(--warn);color:#fcd34d">${esc(t("orders_max_ops"))}: ≤ ${maxOps}</span>
-      </div>
-    </section>`
-    : "";
-
-  const slotsHtml = seq.length
-    ? `<div class="composer-slots">
-        ${seq
-          .map((iid, idx) => {
-            const ing = state.catalogs.ingredientsById[iid] || {};
-            const stepLabel =
-              idx === 0
-                ? state.locale === "ru"
-                  ? "1 • Основа"
-                  : "1 • Base"
-                : `${idx + 1}`;
-            return `
-              <div class="composer-slot">
-                <div class="composer-slot-left">
-                  <span class="slot-step-num ${idx === 0 ? "slot-step-base" : ""}">${stepLabel}</span>
-                  <span>${esc(ing.icon || "•")} <strong>${esc(ingName(iid))}</strong></span>
-                </div>
-                <div class="composer-slot-actions">
-                  <button type="button" class="btn btn-sm" data-up="${idx}" ${idx === 0 ? "disabled" : ""}>▲</button>
-                  <button type="button" class="btn btn-sm" data-dn="${idx}" ${idx === seq.length - 1 ? "disabled" : ""}>▼</button>
-                  <button type="button" class="btn btn-sm btn-danger" data-rm="${idx}">✕</button>
-                </div>
-              </div>`;
-          })
-          .join("")}
-      </div>`
-    : `<p class="muted-text">${esc(t("lab_empty_crucible"))}</p>`;
-
-  let diagHtml = "";
-  if (state.lastRunOutcome) {
-    const out = state.lastRunOutcome;
-    const ev = out.orderEvaluation || {};
-    const stepLines = (out.steps || [])
-      .map((st, sIdx) => {
-        const trTxt = (st.transitions || [])
-          .map(
-            (tr) =>
-              `${propName(tr.input_property)} + ${ingName(tr.reagent)} → ${propName(tr.output_property)} [${reactCatName(tr.category)}]`
-          )
-          .join("; ");
-        const blkTxt = (st.blocked_rules || [])
-          .map(
-            (b) =>
-              `⚠ ${state.locale === "ru" ? "Катализатор заблокирован примесью" : "Catalyst blocked by"}: ${b.blocked_by.map(propName).join(", ")}`
-          )
-          .join("; ");
-        return `<div class="muted-text" style="font-size:0.78rem"><strong>#${sIdx + 2} (${esc(ingName(st.reagent))}):</strong> ${esc(trTxt || (state.locale === "ru" ? "без трансформаций" : "no reaction"))} ${blkTxt ? `<span style="color:var(--warn)">${esc(blkTxt)}</span>` : ""}</div>`;
-      })
-      .join("");
-
-    diagHtml = `
-      <section class="card ${ev.solved ? "card-success" : "card-accent"}">
-        <h3 class="section-title">${esc(t("diag_title"))}</h3>
-        ${
-          out.ok
-            ? `<div class="flow">
-                ${(out.experiment.result || [])
-                  .map((pid) => {
-                    const col = state.catalogs.propertiesById[pid]?.color || "#38bdf8";
-                    return `<span class="badge" style="border-color:${col};color:${col}">${esc(state.catalogs.propertiesById[pid]?.symbol || "•")} ${esc(propName(pid))}</span>`;
-                  })
-                  .join("")}
-              </div>`
-            : ""
-        }
-        <div class="diag-list">
-          ${(ev.diagnostics || [])
-            .map(
-              (dg) =>
-                `<div class="diag-item diag-${esc(dg.severity || "info")}">${esc(formatDiagnostic(dg))}</div>`
-            )
-            .join("")}
+      card.innerHTML = `
+        <div class="bottle-top">
+          <div class="bottle-title-wrap">
+            <span class="bottle-icon">${ing.icon || "🧪"}</span>
+            <span class="bottle-name">${ingName(ing.id)}</span>
+          </div>
+          <span class="stock-badge ${qty <= 0 ? "zero" : ""}">×${qty}</span>
         </div>
-        ${stepLines ? `<div style="border-top:1px solid var(--border);padding-top:8px;display:flex;flex-direction:column;gap:4px">${stepLines}</div>` : ""}
-      </section>`;
-  }
+        <div class="bottle-props-line">${propsHtml}</div>
+        <div class="bottle-desc">${ing[`description_${locale}`] || ing.description_ru}</div>
+      `;
 
-  const catKeys = ["all", "base", "reagent", "catalyst", "modifier", "rare_component"];
-  const filteredIngs = state.catalogs.ingredientsList.filter(
-    (ing) => state.labCatFilter === "all" || ing.category === state.labCatFilter
-  );
+      card.addEventListener("click", () => handlePourIngredient(ing.id));
 
-  host.innerHTML = `
-    ${orderBannerHtml}
+      if (isOcc && !isKnownOcc && shop.testDropsLeft > 0) {
+        const litBtn = document.createElement("button");
+        litBtn.type = "button";
+        litBtn.className = "litmus-mini-btn";
+        litBtn.textContent =
+          locale === "ru"
+            ? "🔍 Раскрыть тайну лакмусом (бесплатно)"
+            : "🔍 Reveal with Litmus Drop (free)";
+        litBtn.addEventListener("click", (ev) => {
+          ev.stopPropagation();
+          const res = shop.testOccultWithLitmus(ing.id);
+          if (res.ok && res.secret) {
+            playSfx("react");
+            showToast(
+              locale === "ru"
+                ? `🔮 Тайна раскрыта: ${ingName(ing.id)} превращает «${propName(
+                    res.secret.trigger_property
+                  )}» в «${propName(res.secret.gift_property)}»!`
+                : `🔮 Secret revealed: ${ingName(ing.id)} transmutes ${propName(
+                    res.secret.trigger_property
+                  )} into ${propName(res.secret.gift_property)}!`
+            );
+            saveToStorage();
+            renderAll();
+          }
+        });
+        card.appendChild(litBtn);
+      }
 
-    ${
-      state.feedback
-        ? `<div class="feedback-banner" style="border-color:var(--${state.feedback.type === "gold" ? "gold" : state.feedback.type === "success" ? "success" : "accent"})">${esc(state.feedback.text)}</div>`
-        : ""
+      grid.appendChild(card);
     }
 
-    <section class="card">
-      <div class="row-between">
-        <h2 class="section-title" style="color:var(--accent)">${esc(t("lab_composer_title"))}</h2>
-        <span class="badge">${seq.length} / ${maxOps}</span>
-      </div>
-      <p class="muted-text">${esc(t("lab_composer_hint"))}</p>
-      <div class="crucible-wrap">
-        <canvas id="crucible-canvas" width="440" height="312"></canvas>
-      </div>
-      ${slotsHtml}
-      <div class="flow">
-        <button type="button" class="btn btn-success" id="btn-run-seq" style="flex:1" ${seq.length < 2 ? "disabled" : ""}>▶ ${esc(t("lab_run_sequence"))}</button>
-        <button type="button" class="btn" id="btn-clear-seq" ${seq.length === 0 ? "disabled" : ""}>${esc(t("lab_reset"))}</button>
-        <button type="button" class="btn btn-gold" id="btn-lab-hint">💡 ${esc(t("lab_hint"))}</button>
-      </div>
-    </section>
-
-    ${diagHtml}
-
-    <section class="card">
-      <h2 class="section-title">${esc(t("lab_ingredients"))} (${filteredIngs.length})</h2>
-      <div class="flow">
-        ${catKeys
-          .map(
-            (cid) => `
-          <button type="button" class="btn btn-sm ${state.labCatFilter === cid ? "chip-active" : ""}" data-cat="${cid}">
-            ${esc(cid === "all" ? t("orders_filter_all") : ingCatName(cid))}
-          </button>`
-          )
-          .join("")}
-      </div>
-      <div class="ing-grid">
-        ${filteredIngs
-          .map(
-            (ing) => `
-          <button type="button" class="btn ing-btn" data-add-ing="${esc(ing.id)}" ${seq.length >= maxOps ? "disabled" : ""}>
-            <span class="ing-btn-top">${esc(ing.icon)} ${esc(ingName(ing.id))}</span>
-            <span class="ing-btn-cat">${esc(ingCatName(ing.category))}</span>
-            <span class="ing-btn-props">${esc(ing.properties.map(propName).join(", "))}</span>
-          </button>`
-          )
-          .join("")}
-      </div>
-    </section>
-  `;
-
-  const gotoBtn = host.querySelector("#btn-goto-orders");
-  if (gotoBtn) {
-    gotoBtn.addEventListener("click", () => {
-      state.activeScreen = "orders";
-      render();
-    });
+    wrap.appendChild(grid);
+    container.appendChild(wrap);
   }
-
-  host.querySelectorAll("[data-up]").forEach((b) =>
-    b.addEventListener("click", () => {
-      const i = Number(b.dataset.up);
-      swapComposerSlots(i, i - 1);
-    })
-  );
-  host.querySelectorAll("[data-dn]").forEach((b) =>
-    b.addEventListener("click", () => {
-      const i = Number(b.dataset.dn);
-      swapComposerSlots(i, i + 1);
-    })
-  );
-  host.querySelectorAll("[data-rm]").forEach((b) =>
-    b.addEventListener("click", () => removeComposerSlot(Number(b.dataset.rm)))
-  );
-
-  host.querySelector("#btn-run-seq").addEventListener("click", executePlannedSequence);
-  host.querySelector("#btn-clear-seq").addEventListener("click", () => {
-    state.plannedSequence = [];
-    render();
-  });
-  host.querySelector("#btn-lab-hint").addEventListener("click", requestClueOrHint);
-
-  host.querySelectorAll("[data-cat]").forEach((b) =>
-    b.addEventListener("click", () => {
-      state.labCatFilter = b.dataset.cat;
-      render();
-    })
-  );
-  host.querySelectorAll("[data-add-ing]").forEach((b) =>
-    b.addEventListener("click", () => addIngredientToComposer(b.dataset.addIng))
-  );
-
-  startCrucibleLoop();
 }
 
-function renderOrders(host) {
-  const active = state.puzzleMgr.getActivePlayerView();
-  const allOrders = state.puzzleMgr.getAllPlayerViews();
-  const ptypes = ["all", "restoration", "sequence", "constraints", "optimization", "multistage"];
-  const filtered = allOrders.filter(
-    (o) => state.ordersTypeFilter === "all" || o.type === state.ordersTypeFilter
-  );
-
-  const activeHtml = active
-    ? `
-    <section class="card card-accent">
-      <div class="flow">
-        <span class="badge" style="border-color:var(--accent);color:var(--accent)">${esc(t("orders_active_badge"))}</span>
-        <span class="badge" style="border-color:var(--purple);color:#e9d5ff">${esc(t("ptype_" + active.type))}</span>
-        <span class="badge" style="border-color:var(--gold);color:var(--gold)">${esc(t("orders_difficulty", { level: active.difficulty }))}</span>
-        ${active.solved ? `<span class="badge" style="border-color:var(--success);color:#86efac">${esc(t("orders_solved_badge"))}</span>` : ""}
-      </div>
-      <h2 class="section-title">${esc(active[`title_${state.locale}`] || active.title_ru)}</h2>
-      <p class="muted-text">${esc(active[`story_${state.locale}`] || active.story_ru)}</p>
-
-      <div class="flow">
-        <strong style="font-size:0.82rem">${esc(t("orders_goal_req"))}:</strong>
-        ${(active.goal?.required_properties || [])
-          .map((p) => `<span class="badge" style="border-color:var(--success);color:#86efac">✓ ${esc(propName(p))}</span>`)
-          .join("")}
-      </div>
-
-      <div class="flow">
-        <strong style="font-size:0.82rem">${esc(t("orders_goal_forb"))}:</strong>
-        ${
-          (active.goal?.forbidden_properties || []).length
-            ? active.goal.forbidden_properties
-                .map((p) => `<span class="badge" style="border-color:var(--danger);color:#fca5a5">✕ ${esc(propName(p))}</span>`)
-                .join("")
-            : `<span class="muted-text" style="font-size:0.8rem">${esc(t("orders_no_forb"))}</span>`
-        }
-      </div>
-
-      <div class="flow">
-        <span class="badge" style="border-color:var(--warn);color:#fcd34d">${esc(t("orders_max_ops"))}: ≤ ${active.constraints?.max_operations || 6}</span>
-        ${(active.constraints?.required_categories || [])
-          .map((c) => `<span class="badge">${esc(t("orders_req_cats"))}: ${esc(ingCatName(c))}</span>`)
-          .join("")}
-      </div>
-
-      <h3 class="section-title" style="font-size:0.92rem;color:var(--gold)">
-        ${esc(t("orders_clues_title"))} (${active.open_clues_count} / ${active.total_clues_count})
-      </h3>
-      ${(active.visible_clues || [])
-        .map((cl) => `<div class="clue-box">${esc(cl[`text_${state.locale}`] || cl.text_ru)}</div>`)
-        .join("")}
-
-      ${
-        active.locked_clues_count > 0
-          ? `<button type="button" class="btn btn-gold btn-sm" id="btn-unlock-clue">+ ${esc(t("orders_unlock_clue"))} (${active.locked_clues_count})</button>`
-          : `<div class="muted-text" style="font-size:0.78rem">${esc(t("orders_all_clues_open"))}</div>`
-      }
-
-      ${(active.alchemist_notes || [])
-        .map((n) => `<div class="journal-quote">${esc(n[`text_${state.locale}`] || n.text_ru)}</div>`)
-        .join("")}
-
-      <button type="button" class="btn btn-primary" id="btn-solve-in-lab">⚗ ${esc(t("lab_title"))}</button>
-    </section>`
-    : "";
-
-  host.innerHTML = `
-    <section class="card card-gold">
-      <div class="row-between">
-        <h1 class="section-title" style="color:var(--gold)">${esc(t("orders_title"))}</h1>
-        <span class="badge" style="border-color:var(--success);color:#86efac">
-          ${esc(t("orders_progress", { solved: state.puzzleMgr.getSolvedCount(), total: state.puzzleMgr.getTotalCount() }))}
-        </span>
-      </div>
-      <div class="flow">
-        <span class="badge">${esc(t("orders_difficulty", { level: state.puzzleMgr.recommendedDifficulty }))}</span>
-      </div>
-    </section>
-
-    ${activeHtml}
-
-    <section class="card">
-      <div class="flow">
-        ${ptypes
-          .map(
-            (pt) => `
-          <button type="button" class="btn btn-sm ${state.ordersTypeFilter === pt ? "chip-active" : ""}" data-ptype="${pt}">
-            ${esc(pt === "all" ? t("orders_filter_all") : t("ptype_" + pt))}
-          </button>`
-          )
-          .join("")}
-      </div>
-
-      <div style="display:flex;flex-direction:column;gap:8px">
-        ${filtered
-          .map((ord) => {
-            const isAct = active && ord.id === active.id;
-            return `
-              <div class="composer-slot" style="border-color:${ord.solved ? "var(--success)" : isAct ? "var(--accent)" : "var(--border)"}">
-                <div style="display:flex;flex-direction:column;gap:3px">
-                  <strong style="font-size:0.86rem">${ord.solved ? "✓ " : ""}${esc(ord[`title_${state.locale}`] || ord.title_ru)}</strong>
-                  <span class="muted-text" style="font-size:0.75rem">${esc(t("ptype_" + ord.type))} • ★${ord.difficulty}</span>
-                </div>
-                <button type="button" class="btn btn-sm ${isAct ? "chip-active" : ""}" data-sel-order="${esc(ord.id)}" ${isAct ? "disabled" : ""}>
-                  ${isAct ? "✓" : esc(t("orders_select_btn"))}
-                </button>
-              </div>`;
-          })
-          .join("")}
-      </div>
-    </section>
-  `;
-
-  const unlockBtn = host.querySelector("#btn-unlock-clue");
-  if (unlockBtn) {
-    unlockBtn.addEventListener("click", () => {
-      state.puzzleMgr.unlockNextClue();
-      persistState();
-      render();
-    });
+function handlePourIngredient(ingId) {
+  const res = shop.pourIngredient(ingId);
+  if (!res.ok) {
+    if (res.error === "out_of_stock") {
+      showToast(
+        locale === "ru"
+          ? "Склянка пуста! Вечером загляни к ночному старьёвщику."
+          : "Out of stock! Restock from the Night Peddler after dusk.",
+        true
+      );
+    } else if (res.error === "pot_full") {
+      showToast(
+        locale === "ru"
+          ? "В котле уже 5 мер — отдай флакон гостю или вылей в сток!"
+          : "Cauldron holds 5 measures max — serve or drain!",
+        true
+      );
+    }
+    return;
   }
 
-  const labBtn = host.querySelector("#btn-solve-in-lab");
-  if (labBtn) {
-    labBtn.addEventListener("click", () => {
-      state.activeScreen = "laboratory";
-      render();
-    });
-  }
-
-  host.querySelectorAll("[data-ptype]").forEach((b) =>
-    b.addEventListener("click", () => {
-      state.ordersTypeFilter = b.dataset.ptype;
-      render();
-    })
-  );
-
-  host.querySelectorAll("[data-sel-order]").forEach((b) =>
-    b.addEventListener("click", () => {
-      state.puzzleMgr.setActivePuzzle(b.dataset.selOrder);
-      state.plannedSequence = [];
-      state.lastRunOutcome = null;
-      persistState();
-      render();
-    })
-  );
-}
-
-function renderDiscoveryBook(host) {
-  const discoveries = state.discoveryMgr.getPublicDiscoveries();
-  const experiments = state.experimentMgr.getExperiments().slice().reverse();
-
-  let bodyHtml = "";
-  if (state.bookTab === "discoveries") {
-    bodyHtml = discoveries.length
-      ? discoveries
-          .map((d) => {
-            const inTxt = d.input_property === "?" ? "?" : propName(d.input_property);
-            const catExtra = d.required_property ? ` [+ ${propName(d.required_property)}]` : "";
-            return `
-              <section class="card">
-                <div class="flow">
-                  <span class="badge">${esc(t("status_" + d.status))}</span>
-                  <span class="badge" style="border-color:var(--purple);color:#e9d5ff">${esc(reactCatName(d.category))}</span>
-                </div>
-                <strong style="font-size:0.96rem">${esc(inTxt)} + ${esc(ingName(d.reagent))} → ${esc(propName(d.output_property))}${esc(catExtra)}</strong>
-                ${d.is_ambiguous ? `<p class="muted-text" style="color:var(--warn)">${esc(t("book_ambiguous_note"))}</p>` : ""}
-                <div class="muted-text" style="font-size:0.76rem">Evidence: ${esc(d.evidence.join(", "))}</div>
-              </section>`;
-          })
-          .join("")
-      : `<section class="card"><p class="muted-text">${esc(t("book_empty_discoveries"))}</p></section>`;
+  if (res.exploded) {
+    playSfx("boom");
+    const cCard = document.getElementById("cauldron-card");
+    cCard.classList.remove("exploded-flash");
+    void cCard.offsetWidth;
+    cCard.classList.add("exploded-flash");
+    showToast(t("pot_exploded"), true);
+  } else if (res.transitions && res.transitions.length > 0) {
+    playSfx("react");
+    const tr = res.transitions[0];
+    showToast(
+      locale === "ru"
+        ? `✨ Реакция в котле: ${propName(tr.input_property)} + ${ingName(
+            tr.reagent
+          )} → ${propName(tr.output_property)}!`
+        : `✨ Alchemical Reaction: ${propName(tr.input_property)} + ${ingName(
+            tr.reagent
+          )} → ${propName(tr.output_property)}!`
+    );
+  } else if (res.revealed_secret && res.revealed_secret.gift_property) {
+    playSfx("react");
+    showToast(
+      locale === "ru"
+        ? `🔮 Открыта тайна реликвии: в среде «${propName(
+            res.revealed_secret.trigger_property
+          )}» она даёт «${propName(res.revealed_secret.gift_property)}»!`
+        : `🔮 Relic secret learned: with ${propName(
+            res.revealed_secret.trigger_property
+          )} it creates ${propName(res.revealed_secret.gift_property)}!`
+    );
   } else {
-    bodyHtml = experiments.length
-      ? experiments
-          .map((exp) => {
-            const chain = [exp.initial_ingredient, ...exp.sequence].map(ingName).join(" → ");
-            return `
-              <section class="card">
-                <div class="row-between">
-                  <strong style="color:var(--gold)">${esc(exp.id)}: ${esc(chain)}</strong>
-                  <button type="button" class="btn btn-sm" data-load-exp="${esc(exp.id)}">${esc(t("book_btn_replay"))}</button>
-                </div>
-                <div class="flow">
-                  ${exp.result.map((p) => `<span class="badge">${esc(propName(p))}</span>`).join("")}
-                </div>
-              </section>`;
-          })
-          .join("")
-      : `<section class="card"><p class="muted-text">${esc(t("book_empty_experiments"))}</p></section>`;
+    playSfx("pour");
   }
 
-  host.innerHTML = `
-    <div class="tabs-row">
-      <button type="button" class="btn tab-btn ${state.bookTab === "discoveries" ? "active" : ""}" data-btab="discoveries">
-        ${esc(t("book_tab_discoveries"))} (${discoveries.length})
-      </button>
-      <button type="button" class="btn tab-btn ${state.bookTab === "experiments" ? "active" : ""}" data-btab="experiments">
-        ${esc(t("book_tab_experiments"))} (${experiments.length})
-      </button>
-    </div>
-    ${bodyHtml}
-  `;
-
-  host.querySelectorAll("[data-btab]").forEach((b) =>
-    b.addEventListener("click", () => {
-      state.bookTab = b.dataset.btab;
-      render();
-    })
-  );
-
-  host.querySelectorAll("[data-load-exp]").forEach((b) =>
-    b.addEventListener("click", () => {
-      const exp = state.experimentMgr.getExperimentById(b.dataset.loadExp);
-      if (exp) {
-        state.plannedSequence = [exp.initial_ingredient, ...exp.sequence];
-        state.activeScreen = "laboratory";
-        render();
-      }
-    })
-  );
+  saveToStorage();
+  renderAll();
 }
 
-function renderEncyclopedia(host) {
-  let contentHtml = "";
-  if (state.encTab === "substances") {
-    contentHtml = state.catalogs.ingredientsList
-      .map(
-        (ing) => `
-        <section class="card">
-          <div class="row-between">
-            <strong style="font-size:0.96rem">${esc(ing.icon)} ${esc(ingName(ing.id))}</strong>
-            <span class="badge" style="border-color:var(--purple);color:#e9d5ff">${esc(ingCatName(ing.category))}</span>
-          </div>
-          <p class="muted-text">${esc(ingDesc(ing.id))}</p>
-          <div class="flow">
-            ${ing.properties.map((pid) => `<span class="badge">${esc(propName(pid))}</span>`).join("")}
-          </div>
-        </section>`
-      )
-      .join("");
-  } else if (state.encTab === "properties") {
-    contentHtml = state.catalogs.propertiesList
-      .map((p) => {
-        const known = Boolean(state.discoveredProperties[p.id]);
-        if (!known) {
-          return `
-            <section class="card" style="opacity:0.68">
-              <strong>${esc(t("enc_unknown_prop"))}</strong>
-              <p class="muted-text">${esc(t("enc_unknown_desc"))}</p>
-            </section>`;
-        }
-        return `
-          <section class="card" style="border-color:${esc(p.color)}">
-            <div class="row-between">
-              <strong style="color:${esc(p.color)}">${esc(p.symbol)} ${esc(propName(p.id))}</strong>
-              <span class="badge">${esc(propCatName(p.category))}</span>
-            </div>
-            <p class="muted-text">${esc(propDesc(p.id))}</p>
-          </section>`;
-      })
-      .join("");
+function renderNightPhase() {
+  document.getElementById("gazette-title").textContent = t("night_title");
+  document.getElementById("gazette-date").textContent =
+    locale === "ru"
+      ? `Выпуск за День ${shop.day} · Вересковый переулок`
+      : `Day ${shop.day} Broadsheet · Heather Alley`;
+
+  const artHost = document.getElementById("gazette-articles");
+  artHost.innerHTML = "";
+  if (shop.todayNews.length === 0) {
+    artHost.innerHTML = `<div class="gazette-item">${
+      locale === "ru"
+        ? "ТИХАЯ НОЧЬ: Ставни алхимической лавки были на запоре — квартал спал без происшествий."
+        : "QUIET NIGHT: The alley apothecary kept a low profile; zero incidents reported."
+    }</div>`;
   } else {
-    contentHtml = `
-      <section class="card"><p class="muted-text" style="color:var(--text)">${esc(t("enc_guide_body"))}</p></section>
-      ${state.catalogs.reactionCategoriesList
-        .map(
-          (rc) => `
-        <section class="card">
-          <strong style="color:var(--gold)">${esc(rc[`name_${state.locale}`] || rc.name_ru)}</strong>
-          <p class="muted-text">${esc(rc[`description_${state.locale}`] || rc.description_ru)}</p>
-        </section>`
-        )
-        .join("")}
-    `;
+    for (const n of shop.todayNews) {
+      const div = document.createElement("div");
+      div.className = "gazette-item";
+      div.textContent = n[`news_${locale}`] || n.news_ru;
+      artHost.appendChild(div);
+    }
   }
 
-  host.innerHTML = `
-    <div class="tabs-row">
-      <button type="button" class="btn tab-btn ${state.encTab === "substances" ? "active" : ""}" data-etab="substances">${esc(t("enc_tab_substances"))} (24)</button>
-      <button type="button" class="btn tab-btn ${state.encTab === "properties" ? "active" : ""}" data-etab="properties">${esc(t("enc_tab_properties"))} (50)</button>
-      <button type="button" class="btn tab-btn ${state.encTab === "guide" ? "active" : ""}" data-etab="guide">${esc(t("enc_tab_guide"))}</button>
-    </div>
-    ${contentHtml}
-  `;
+  const rent = Number(catalogs.balance?.shop?.daily_rent || 12);
+  document.getElementById("night-rent-note").textContent =
+    shop.gold >= rent
+      ? locale === "ru"
+        ? `Казна лавки: ${shop.gold} 🪙. Вечерняя аренда хозяину дома: ${rent} 🪙 (останется ${
+            shop.gold - rent
+          } 🪙 на закупки).`
+        : `Shop purse: ${shop.gold} 🪙. Nightly rent due: ${rent} 🪙 (${
+            shop.gold - rent
+          } 🪙 spare for restocking).`
+      : locale === "ru"
+      ? `⚠️ В казне всего ${shop.gold} 🪙, а аренда стоит ${rent} 🪙! Если не хватит монет — долговая тюрьма!`
+      : `⚠️ Only ${shop.gold} 🪙 left, and rent is ${rent} 🪙! Failing rent means debtors' prison!`;
 
-  host.querySelectorAll("[data-etab]").forEach((b) =>
-    b.addEventListener("click", () => {
-      state.encTab = b.dataset.etab;
-      render();
-    })
-  );
-}
+  const bribeBtn = document.getElementById("btn-bribe");
+  bribeBtn.textContent = t("btn_bribe");
+  bribeBtn.disabled = shop.gold < 18 || shop.suspicion <= 0;
 
-function renderReactionMap(host) {
-  const graph = state.discoveryMgr.getReactionGraph();
-  const { nodes, edges } = graph;
+  const nextBtn = document.getElementById("btn-next-day");
+  const isFinalCampaignNight = shop.day >= 7 && !shop.endlessMode;
+  nextBtn.textContent = isFinalCampaignNight
+    ? locale === "ru"
+      ? `🏆 Заплатить аренду (${rent} 🪙) и встретить триумф 7-го дня!`
+      : `🏆 Pay Rent (${rent} 🪙) & Claim Day 7 Victory!`
+    : t("btn_next_day", { rent });
 
-  let svgHtml = "";
-  if (edges.length > 0 && nodes.length > 0) {
-    const cx = 280;
-    const cy = 180;
-    const rad = 132;
-    const pos = {};
-    nodes.forEach((nid, i) => {
-      const ang = (Math.PI * 2 * i) / nodes.length - Math.PI / 2;
-      pos[nid] = { x: cx + Math.cos(ang) * rad, y: cy + Math.sin(ang) * rad };
-    });
+  // Night Peddler Market
+  document.getElementById("market-title").textContent = t("market_title");
+  document.getElementById("market-gold-badge").textContent = `🪙 ${shop.gold}`;
+  const mGrid = document.getElementById("market-grid");
+  mGrid.innerHTML = "";
 
-    const catEdgeColor = (cat) =>
-      cat === "order"
-        ? "#f59e0b"
-        : cat === "catalyst"
-          ? "#c084fc"
-          : cat === "multistage"
-            ? "#fbbf24"
-            : "#38bdf8";
-
-    const linesSvg = edges
-      .filter((e) => pos[e.source] && pos[e.target])
-      .map((e) => {
-        const p1 = pos[e.source];
-        const p2 = pos[e.target];
-        const active =
-          !state.selectedGraphNode ||
-          e.source === state.selectedGraphNode ||
-          e.target === state.selectedGraphNode;
-        const col = catEdgeColor(e.category);
-        return `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="${col}" stroke-width="${active ? 2.6 : 1.1}" stroke-opacity="${active ? 0.9 : 0.22}" marker-end="url(#arrow)" />`;
-      })
-      .join("");
-
-    const nodesSvg = nodes
-      .map((nid) => {
-        const p = pos[nid];
-        const meta = state.catalogs.propertiesById[nid] || {};
-        const col = meta.color || "#38bdf8";
-        const isSel = state.selectedGraphNode === nid;
-        return `
-          <g data-gnode="${esc(nid)}" style="cursor:pointer">
-            <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${isSel ? 17 : 13}" fill="#111827" stroke="${col}" stroke-width="${isSel ? 3 : 2}" />
-            <text x="${p.x.toFixed(1)}" y="${(p.y + 4).toFixed(1)}" text-anchor="middle" fill="${col}" font-size="11" font-weight="700">${esc(meta.symbol || "•")}</text>
-            <text x="${p.x.toFixed(1)}" y="${(p.y + 27).toFixed(1)}" text-anchor="middle" fill="#e2e8f0" font-size="10">${esc(propName(nid))}</text>
-          </g>`;
-      })
-      .join("");
-
-    svgHtml = `
-      <div class="reaction-svg-wrap">
-        <svg class="reaction-svg" viewBox="0 0 560 360">
-          <defs>
-            <marker id="arrow" viewBox="0 0 10 10" refX="20" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-              <path d="M 0 1 L 10 5 L 0 9 z" fill="#94a3b8" />
-            </marker>
-          </defs>
-          ${linesSvg}
-          ${nodesSvg}
-        </svg>
-      </div>`;
-  }
-
-  const shownEdges = state.selectedGraphNode
-    ? edges.filter((e) => e.source === state.selectedGraphNode || e.target === state.selectedGraphNode)
-    : edges;
-
-  host.innerHTML = `
-    <section class="card card-gold">
-      <h1 class="section-title" style="color:var(--gold)">${esc(t("map_title"))}</h1>
-      <p class="muted-text">${esc(t("map_subtitle"))}</p>
-      <div class="flow">
-        <span class="badge">${esc(t("map_stats", { nodes: nodes.length, edges: edges.length }))}</span>
-        ${state.selectedGraphNode ? `<button type="button" class="btn btn-sm" id="btn-clear-gnode">✕ ${esc(propName(state.selectedGraphNode))}</button>` : ""}
-      </div>
-    </section>
-
-    ${edges.length === 0 ? `<section class="card"><p class="muted-text">${esc(t("map_empty"))}</p></section>` : svgHtml}
-
-    ${shownEdges
-      .map(
-        (e) => `
-      <section class="card">
-        <div class="row-between">
-          <strong>${esc(e.source === "?" ? "?" : propName(e.source))} + ${esc(ingName(e.reagent))} → ${esc(propName(e.target))}</strong>
-          <span class="badge" style="border-color:var(--purple);color:#e9d5ff">${esc(reactCatName(e.category))}</span>
+  for (const ing of catalogs.ingredientsList) {
+    const qty = shop.stockById[ing.id] || 0;
+    const cost = Number(ing.cost || 4);
+    const row = document.createElement("div");
+    row.className = "market-item";
+    row.innerHTML = `
+      <div>
+        <div style="font-weight:700;font-size:0.86rem;">
+          ${ing.icon || "•"} ${ingName(ing.id)} <span style="color:var(--brass-bright)">(×${qty})</span>
         </div>
-      </section>`
-      )
-      .join("")}
-  `;
-
-  host.querySelectorAll("[data-gnode]").forEach((g) =>
-    g.addEventListener("click", () => {
-      const id = g.dataset.gnode;
-      state.selectedGraphNode = state.selectedGraphNode === id ? "" : id;
-      render();
-    })
-  );
-  const clrBtn = host.querySelector("#btn-clear-gnode");
-  if (clrBtn) {
-    clrBtn.addEventListener("click", () => {
-      state.selectedGraphNode = "";
-      render();
+        <div style="font-size:0.73rem;color:var(--text-muted);">
+          ${
+            ing.is_occult && !shop.revealedOccult[ing.id]
+              ? t("occult_unknown")
+              : (ing.properties || []).map((p) => propName(p)).join(", ") || "Seed Relic"
+          }
+        </div>
+      </div>
+    `;
+    const buyBtn = document.createElement("button");
+    buyBtn.type = "button";
+    buyBtn.className = "buy-btn";
+    buyBtn.disabled = shop.gold < cost;
+    buyBtn.textContent = `+1 (${cost} 🪙)`;
+    buyBtn.addEventListener("click", () => {
+      const bRes = shop.buyNightStock(ing.id);
+      if (bRes.ok) {
+        playSfx("coin");
+        saveToStorage();
+        renderAll();
+      }
     });
+    row.appendChild(buyBtn);
+    mGrid.appendChild(row);
   }
 }
 
-function renderWorldInfo(host) {
-  const w = state.world;
-  const knownCount = Object.keys(state.discoveredProperties).length;
-  const totalProps = state.catalogs.propertiesList.length;
-  const complexity = state.solver.evaluateWorldComplexity(
-    w,
-    state.catalogs.propertiesById,
-    state.catalogs.ingredientsById,
-    state.catalogs.baseIds,
-    state.catalogs.allIds,
-    { max_depth: 3, max_states: 3500 }
-  );
+function renderEndingPhase() {
+  const phase = shop.phase;
+  const iconMap = {
+    victory: "🏆",
+    defeat_arrest: "⛓️",
+    defeat_debt: "📜",
+  };
+  document.getElementById("ending-icon").textContent = iconMap[phase] || "🕯";
+  document.getElementById("ending-title").textContent =
+    phase === "victory"
+      ? t("victory_title")
+      : phase === "defeat_arrest"
+      ? t("defeat_arrest_title")
+      : t("defeat_debt_title");
+  document.getElementById("ending-desc").textContent =
+    phase === "victory"
+      ? t("victory_desc")
+      : phase === "defeat_arrest"
+      ? t("defeat_arrest_desc")
+      : t("defeat_debt_desc");
 
-  host.innerHTML = `
-    <section class="card card-gold">
-      <h1 class="section-title" style="color:var(--gold)">${esc(t("world_title"))}</h1>
-      <div class="muted-text"><strong>${esc(t("world_seed"))}:</strong> ${esc(w.seed)}</div>
-      <div class="muted-text"><strong>${esc(t("world_norm_seed"))}:</strong> ${esc(w.normalized_seed)}</div>
-      <div class="muted-text"><strong>${esc(t("world_gen_ver"))}:</strong> ${esc(w.generator_version)} • <strong>${esc(t("world_rule_ver"))}:</strong> ${esc(w.ruleset_version)}</div>
-      <div class="mono-hash">${esc(w.world_hash)}</div>
-    </section>
-
-    <section class="card">
-      <h2 class="section-title">${esc(t("world_progress"))}</h2>
-      <div class="flow">
-        <span class="badge">${esc(t("enc_tab_properties"))}: ${knownCount} / ${totalProps}</span>
-        <span class="badge">${esc(t("orders_progress", { solved: state.puzzleMgr.getSolvedCount(), total: state.puzzleMgr.getTotalCount() }))}</span>
-      </div>
-    </section>
-
-    <section class="card">
-      <h2 class="section-title" style="color:var(--purple)">${esc(t("world_solver_check"))}</h2>
-      <div class="muted-text">Reachable Properties (≤3 steps): <strong>${complexity.reachable_properties_count} / ${totalProps}</strong></div>
-      <div class="muted-text">Unique Mixture States: <strong>${complexity.unique_states_count}</strong></div>
-      <div class="muted-text">Avg Synthesis Depth: <strong>${complexity.average_discovery_depth}</strong></div>
-    </section>
-  `;
-}
-
-function renderSettings(host) {
-  host.innerHTML = `
-    <section class="card">
-      <h1 class="section-title">${esc(t("settings_title"))}</h1>
-      <label class="row" style="cursor:pointer">
-        <input type="checkbox" id="chk-adaptive" ${state.difficulty.adaptive_hints_enabled ? "checked" : ""} />
-        <span>${esc(t("settings_adaptive"))}</span>
-      </label>
-      <p class="muted-text">${esc(t("settings_adaptive_desc"))}</p>
-    </section>
-
-    <section class="card">
-      <h2 class="section-title">${esc(t("settings_lang"))}</h2>
-      <div class="row">
-        <button type="button" class="btn ${state.locale === "ru" ? "chip-active" : ""}" data-lang="ru">Русский (RU)</button>
-        <button type="button" class="btn ${state.locale === "en" ? "chip-active" : ""}" data-lang="en">English (EN)</button>
-      </div>
-    </section>
+  document.getElementById("ending-stats").innerHTML = `
+    <span class="meter-pill meter-gold">🪙 ${shop.gold}</span>
+    <span class="meter-pill meter-rep">★ ${shop.reputation}</span>
+    <span class="meter-pill meter-sus">👁 ${shop.suspicion}%</span>
+    <span class="meter-pill">📖 ${shop.discoveredRecipes.length}</span>
   `;
 
-  host.querySelector("#chk-adaptive").addEventListener("change", (e) => {
-    state.difficulty.adaptive_hints_enabled = e.target.checked;
-    persistState();
-  });
-  host.querySelectorAll("[data-lang]").forEach((b) =>
-    b.addEventListener("click", () => {
-      state.locale = b.dataset.lang;
-      persistState();
-      render();
-    })
-  );
+  const chron = document.getElementById("ending-chronicle");
+  chron.innerHTML = "";
+  for (const item of shop.chronicleHistory) {
+    const p = document.createElement("div");
+    p.textContent = `[${locale === "ru" ? "День" : "Day"} ${item.day}] ${
+      item[`news_${locale}`] || item.news_ru
+    }`;
+    chron.appendChild(p);
+  }
+
+  const endBtn = document.getElementById("btn-endless");
+  endBtn.classList.toggle("hidden", phase !== "victory");
+  endBtn.textContent = t("btn_endless");
+  document.getElementById("btn-restart-run").textContent = t("btn_restart");
 }
 
-function startCrucibleLoop() {
-  if (state.animFrameId) cancelAnimationFrame(state.animFrameId);
-  let phase = 0;
+function renderGrimoireModal() {
+  document.getElementById("grimoire-heading").textContent =
+    locale === "ru"
+      ? "📖 Гримуар, естественные законы и тайны Seed"
+      : "📖 Alchemist's Grimoire & Seed Secrets";
 
-  const draw = () => {
-    const canvas = document.getElementById("crucible-canvas");
-    if (!canvas) return;
-    const ctx = canvas.getContext("2d");
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
+  const host = document.getElementById("grimoire-content");
+  host.innerHTML = "";
 
-    phase += 0.04;
-    if (state.flashEnergy > 0) state.flashEnergy = Math.max(0, state.flashEnergy - 0.03);
+  // 1. Occult Seed Relics box
+  const occBox = document.createElement("div");
+  occBox.className = "grim-section-box";
+  occBox.innerHTML = `<h4>🔮 ${
+    locale === "ru"
+      ? `Тайные реликвии мира Seed «${shop.world.seed}»`
+      : `Occult Relics of Seed "${shop.world.seed}"`
+  }</h4>`;
+  for (const ing of catalogs.ingredientsList.filter((i) => i.is_occult)) {
+    const row = document.createElement("div");
+    row.className = "grim-rule-row";
+    if (shop.revealedOccult[ing.id]) {
+      const sec = shop.world.occult_secrets[ing.id] || {};
+      row.innerHTML = `
+        <span>${ing.icon} <strong>${ingName(ing.id)}</strong></span>
+        <span style="color:#e9d5ff;">${propName(sec.trigger_property)} → <strong>${propName(
+          sec.gift_property
+        )}</strong> (+${propName(sec.solo_property)})</span>
+      `;
+    } else {
+      row.innerHTML = `
+        <span>${ing.icon} <strong>${ingName(ing.id)}</strong></span>
+        <span style="color:var(--text-muted);">${
+          locale === "ru"
+            ? "Не изучено — проверь лакмусом или брось в котёл!"
+            : "Unrevealed — use Litmus Drop or test in the pot!"
+        }</span>
+      `;
+    }
+    occBox.appendChild(row);
+  }
+  host.appendChild(occBox);
 
-    const cx = w / 2;
-    const cy = h / 2 + 10;
-    const r = 92;
+  // 2. Discovered pot reactions
+  const discBox = document.createElement("div");
+  discBox.className = "grim-section-box";
+  discBox.innerHTML = `<h4>⚗️ ${
+    locale === "ru"
+      ? `Открытые тобой реакции в котле (${shop.discoveredRecipes.length})`
+      : `Reactions Discovered in Your Pot (${shop.discoveredRecipes.length})`
+  }</h4>`;
+  if (shop.discoveredRecipes.length === 0) {
+    discBox.innerHTML += `<p style="color:var(--text-muted);">${
+      locale === "ru"
+        ? "Пока пусто — смешай два ингредиента в котле, и запись появится здесь автоматически."
+        : "None yet — mix ingredients in the cauldron to log reactions automatically."
+    }</p>`;
+  } else {
+    for (const rec of shop.discoveredRecipes) {
+      const r = document.createElement("div");
+      r.className = "grim-rule-row";
+      r.innerHTML = `
+        <span>${propName(rec.input_property)} + <strong>${ingName(rec.reagent)}</strong></span>
+        <span style="color:var(--brass-bright);font-weight:700;">→ ${propName(
+          rec.output_property
+        )}</span>
+      `;
+      discBox.appendChild(r);
+    }
+  }
+  host.appendChild(discBox);
 
-    // Arcane ring
+  // 3. Natural Alchemy Reference
+  const natBox = document.createElement("div");
+  natBox.className = "grim-section-box";
+  natBox.innerHTML = `<h4>📜 ${
+    locale === "ru"
+      ? "Памятка подмастерья (неизменные законы природы)"
+      : "Apprentice's Primer (Natural Alchemical Laws)"
+  }</h4>`;
+  for (const line of NATURAL_CHEATSHEET[locale] || NATURAL_CHEATSHEET.ru) {
+    const d = document.createElement("div");
+    d.className = "grim-rule-row";
+    d.textContent = line;
+    natBox.appendChild(d);
+  }
+  host.appendChild(natBox);
+}
+
+// 60fps Animated Copper Cauldron Canvas
+function startCauldronAnimation() {
+  const canvas = document.getElementById("cauldron-canvas");
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+
+  const bubbles = Array.from({ length: 16 }, (_, i) => ({
+    x: 75 + (i * 7) % 90,
+    y: 115 + (i * 13) % 35,
+    r: 2 + (i % 4),
+    speed: 0.35 + (i % 5) * 0.14,
+  }));
+
+  function frame(ts) {
+    const tSec = ts * 0.001;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const shake =
+      shop && shop.potInstability >= 2
+        ? Math.sin(tSec * 36) * (shop.potInstability * 1.4)
+        : 0;
+    ctx.save();
+    ctx.translate(shake, 0);
+
+    // 1. Hearth Coals Glow
+    const fireFlicker = 0.8 + 0.2 * Math.sin(tSec * 9.5);
+    const fireGrad = ctx.createRadialGradient(120, 185, 8, 120, 185, 68);
+    fireGrad.addColorStop(0, `rgba(251, 191, 36, ${0.75 * fireFlicker})`);
+    fireGrad.addColorStop(0.5, `rgba(234, 88, 12, ${0.42 * fireFlicker})`);
+    fireGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = fireGrad;
     ctx.beginPath();
-    ctx.arc(cx, cy, r + 18, 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(251, 191, 36, ${0.24 + state.flashEnergy * 0.5})`;
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    // Flask body
-    ctx.fillStyle = "#0f172a";
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.ellipse(120, 185, 68, 20, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const activeProps = state.lastRunOutcome?.experiment?.result || [];
-    const fillRatio = activeProps.length ? 0.82 : state.plannedSequence.length / 6;
+    // 2. Rising Steam / Smoke / Glow Sparks above rim
+    const props = shop?.potState?.properties || [];
+    if (props.length > 0) {
+      const hasSmoke = props.includes("smoke");
+      const hasMist = props.includes("mist") || props.includes("veil");
+      const hasGlow = props.includes("glow") || props.includes("truth") || props.includes("gold_sheen");
 
-    if (fillRatio > 0.02) {
-      const cols = activeProps.length
-        ? activeProps.map((pid) => state.catalogs.propertiesById[pid]?.color || "#38bdf8")
-        : state.plannedSequence.map((iid) => {
-            const p0 = state.catalogs.ingredientsById[iid]?.properties?.[0];
-            return state.catalogs.propertiesById[p0]?.color || "#38bdf8";
-          });
+      if (hasSmoke || hasMist) {
+        for (let i = 0; i < 6; i++) {
+          const py = 72 - ((tSec * 22 + i * 12) % 58);
+          const px = 95 + i * 10 + Math.sin(tSec * 2 + i) * 8;
+          const alpha = Math.max(0, (py - 14) / 65) * 0.42;
+          ctx.fillStyle = hasSmoke
+            ? `rgba(75, 85, 99, ${alpha})`
+            : `rgba(226, 232, 240, ${alpha})`;
+          ctx.beginPath();
+          ctx.arc(px, py, 9 + (i % 3) * 3, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
 
-      ctx.fillStyle = cols[0] || "#38bdf8";
-      ctx.globalAlpha = 0.42 + state.flashEnergy * 0.35;
-      ctx.beginPath();
-      ctx.arc(cx, cy + (1 - fillRatio) * 18, (r - 8) * (0.45 + 0.5 * fillRatio), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.globalAlpha = 1;
-
-      cols.forEach((c, idx) => {
-        const ang = phase + (idx * Math.PI * 2) / Math.max(1, cols.length);
-        const mx = cx + Math.cos(ang) * (r * 0.48);
-        const my = cy + Math.sin(ang) * (r * 0.34);
-        ctx.fillStyle = c;
-        ctx.beginPath();
-        ctx.arc(mx, my, 8, 0, Math.PI * 2);
-        ctx.fill();
-      });
+      if (hasGlow) {
+        for (let i = 0; i < 7; i++) {
+          const sy = 76 - ((tSec * 28 + i * 11) % 62);
+          const sx = 86 + i * 11 + Math.cos(tSec * 3.2 + i) * 7;
+          ctx.fillStyle = "rgba(253, 224, 71, 0.85)";
+          ctx.beginPath();
+          ctx.arc(sx, sy, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
     }
 
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 4;
+    // 3. Copper Cauldron Body
+    const bodyGrad = ctx.createLinearGradient(55, 75, 185, 175);
+    bodyGrad.addColorStop(0, "#5c341d");
+    bodyGrad.addColorStop(0.45, "#3b2012");
+    bodyGrad.addColorStop(1, "#1e1009");
+    ctx.fillStyle = bodyGrad;
+    ctx.strokeStyle = "#c89246";
+    ctx.lineWidth = 2.5;
     ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.arc(120, 124, 56, 0, Math.PI * 2);
+    ctx.fill();
     ctx.stroke();
 
-    state.animFrameId = requestAnimationFrame(draw);
-  };
-  draw();
+    // Cauldron Iron Legs
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#29180f";
+    ctx.beginPath();
+    ctx.moveTo(82, 166);
+    ctx.lineTo(72, 190);
+    ctx.moveTo(158, 166);
+    ctx.lineTo(168, 190);
+    ctx.stroke();
+
+    // 4. Rim Opening & Potion Liquid
+    ctx.fillStyle = "#140c08";
+    ctx.beginPath();
+    ctx.ellipse(120, 82, 50, 15, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    if (props.length > 0) {
+      const leadColor = catalogs?.propertiesById?.[props[props.length - 1]]?.color || "#38bdf8";
+      ctx.fillStyle = leadColor;
+      ctx.globalAlpha = 0.88;
+      ctx.beginPath();
+      ctx.ellipse(120, 84, 45, 12, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1.0;
+
+      // Simmering bubbles on surface
+      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      for (let i = 0; i < bubbles.length; i++) {
+        const b = bubbles[i];
+        const bx = 84 + ((b.x + i * 9) % 72);
+        const pulse = Math.abs(Math.sin(tSec * (1.8 + b.speed) + i));
+        const by = 84 + Math.sin(i * 2.1) * 6;
+        ctx.beginPath();
+        ctx.arc(bx, by, b.r * pulse, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // Brass Rim Highlight
+    ctx.strokeStyle = "#e0ad58";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.ellipse(120, 82, 51, 15, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.restore();
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
 }
 
-function render() {
-  if (state.animFrameId) {
-    cancelAnimationFrame(state.animFrameId);
-    state.animFrameId = null;
-  }
-  renderChrome();
-  const host = document.getElementById("screen-container");
-  switch (state.activeScreen) {
-    case "laboratory":
-      renderLaboratory(host);
-      break;
-    case "orders":
-      renderOrders(host);
-      break;
-    case "discovery_book":
-      renderDiscoveryBook(host);
-      break;
-    case "encyclopedia":
-      renderEncyclopedia(host);
-      break;
-    case "reaction_map":
-      renderReactionMap(host);
-      break;
-    case "world_info":
-      renderWorldInfo(host);
-      break;
-    case "settings":
-      renderSettings(host);
-      break;
-    default:
-      renderMainMenu(host);
-  }
-}
+function wireEvents() {
+  document.getElementById("btn-serve").addEventListener("click", () => {
+    const res = shop.serveCurrentVisitor();
+    if (!res.ok) return;
+    const r = res.resolution;
+    if (r.pay > 0) playSfx("coin");
+    else playSfx("boom");
 
-async function init() {
-  state.catalogs = await loadCatalogs();
-  state.seedDraft = state.catalogs.worldConfig.default_seed || "48291";
-  document.getElementById("quick-lang-btn").addEventListener("click", () => {
-    state.locale = state.locale === "ru" ? "en" : "ru";
-    persistState();
-    render();
+    if (r.outcome === "twist") {
+      showToast(
+        locale === "ru"
+          ? `✨ ХИТРОСТЬ МАСТЕРА! Гость ушёл довольный (+${r.pay} 🪙)!`
+          : `✨ MASTER TWIST! Customer walked out (+${r.pay} 🪙)!`
+      );
+    } else if (r.outcome === "tainted") {
+      showToast(
+        locale === "ru"
+          ? `⚠️ Продано с побочным эффектом (+${r.pay} 🪙) — жди вечерних газет!`
+          : `⚠️ Sold with a side effect (+${r.pay} 🪙) — read tonight's Gazette!`,
+        true
+      );
+    } else if (r.outcome === "wrong") {
+      showToast(
+        locale === "ru"
+          ? "✕ Гость швырнул негодное варево и ушёл ни с чем!"
+          : "✕ Customer rejected the wrong potion and stormed out!",
+        true
+      );
+    }
+    saveToStorage();
+    renderAll();
   });
-  render();
+
+  document.getElementById("btn-dump").addEventListener("click", () => {
+    shop.dumpPot();
+    playSfx("pour");
+    saveToStorage();
+    renderAll();
+  });
+
+  document.getElementById("btn-refuse").addEventListener("click", () => {
+    shop.refuseCurrentVisitor();
+    saveToStorage();
+    renderAll();
+  });
+
+  document.querySelectorAll("#shelf-filters .filter-pill").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      shelfFilter = btn.dataset.filter || "all";
+      renderBottleShelves();
+    });
+  });
+
+  document.getElementById("btn-bribe").addEventListener("click", () => {
+    const res = shop.bribeWatch();
+    if (res.ok) {
+      playSfx("coin");
+      showToast(
+        locale === "ru"
+          ? "🕵️ Сержант патруля спрятал кошель и вычеркнул пару доносов (-22% Дозора)!"
+          : "🕵️ Watch sergeant pocketed the coin and burned two reports (-22% Watch)!"
+      );
+      saveToStorage();
+      renderAll();
+    }
+  });
+
+  document.getElementById("btn-next-day").addEventListener("click", () => {
+    const res = shop.payRentAndStartNextDay();
+    if (res.ok) {
+      playSfx("coin");
+      saveToStorage();
+      renderAll();
+    }
+  });
+
+  document.getElementById("btn-endless").addEventListener("click", () => {
+    shop.continueEndlessAfterVictory();
+    saveToStorage();
+    renderAll();
+  });
+
+  document.getElementById("btn-restart-run").addEventListener("click", () => {
+    openSeedModal();
+  });
+
+  // Grimoire drawer
+  const grimDrawer = document.getElementById("grimoire-drawer");
+  document.getElementById("btn-open-grimoire").addEventListener("click", () => {
+    renderGrimoireModal();
+    grimDrawer.classList.remove("hidden");
+  });
+  document.getElementById("btn-close-grimoire").addEventListener("click", () => {
+    grimDrawer.classList.add("hidden");
+  });
+  grimDrawer.addEventListener("click", (e) => {
+    if (e.target === grimDrawer) grimDrawer.classList.add("hidden");
+  });
+
+  // Seed modal
+  const seedModal = document.getElementById("seed-modal");
+  document.getElementById("btn-open-seed").addEventListener("click", openSeedModal);
+  document.getElementById("btn-close-seed").addEventListener("click", () => {
+    seedModal.classList.add("hidden");
+  });
+  seedModal.addEventListener("click", (e) => {
+    if (e.target === seedModal) seedModal.classList.add("hidden");
+  });
+
+  document.getElementById("btn-random-seed").addEventListener("click", () => {
+    const prefixes = ["ВОРОН", "ТУМАН", "AURORA", "ЧУМА", "ЗВЕЗДА", "КОТЁЛ"];
+    const p = prefixes[Math.floor(Math.random() * prefixes.length)];
+    const num = Math.floor(10 + Math.random() * 980);
+    const inp = document.getElementById("input-seed");
+    inp.value = `${p}-${num}`;
+    previewSeedHash(inp.value);
+  });
+
+  document.getElementById("input-seed").addEventListener("input", (e) => {
+    previewSeedHash(e.target.value);
+  });
+
+  document.getElementById("btn-confirm-new-seed").addEventListener("click", () => {
+    const val = document.getElementById("input-seed").value || "48291";
+    shop.startNewRun(val);
+    saveToStorage();
+    seedModal.classList.add("hidden");
+    showToast(
+      locale === "ru"
+        ? `🕯 Открыта новая лавка в мире Seed «${shop.world.seed}»!`
+        : `🕯 Opened a new shop in Seed "${shop.world.seed}"!`
+    );
+    renderAll();
+  });
+
+  document.getElementById("btn-sfx-toggle").addEventListener("click", () => {
+    sfxEnabled = !sfxEnabled;
+    saveToStorage();
+    renderHeader();
+  });
+
+  document.getElementById("btn-lang-toggle").addEventListener("click", () => {
+    locale = locale === "ru" ? "en" : "ru";
+    document.documentElement.lang = locale;
+    saveToStorage();
+    renderAll();
+  });
 }
 
-init();
+function openSeedModal() {
+  const seedModal = document.getElementById("seed-modal");
+  const inp = document.getElementById("input-seed");
+  inp.value = shop.world?.seed || "48291";
+  const presetHost = document.getElementById("preset-seeds-row");
+  presetHost.innerHTML = "";
+  for (const ps of catalogs.worldConfig.preset_seeds || ["48291", "ВОРОН-13", "AURORA-7"]) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "brass-btn";
+    b.textContent = ps;
+    b.addEventListener("click", () => {
+      inp.value = ps;
+      previewSeedHash(ps);
+    });
+    presetHost.appendChild(b);
+  }
+  previewSeedHash(inp.value);
+  seedModal.classList.remove("hidden");
+}
+
+function previewSeedHash(rawSeed) {
+  const w = SeedGenerator.generateWorld(
+    rawSeed,
+    catalogs.worldConfig.generator_version,
+    catalogs.propertiesList,
+    catalogs.ingredientsList,
+    catalogs.worldConfig
+  );
+  document.getElementById("seed-hash-readout").textContent = `World Hash: ${w.world_hash.slice(
+    0,
+    16
+  )}…`;
+}
+
+async function boot() {
+  catalogs = await loadCatalogs();
+  shop = new ShopEngine(catalogs);
+  if (!loadFromStorage()) {
+    shop.startNewRun(catalogs.worldConfig.default_seed || "48291");
+    saveToStorage();
+  }
+  wireEvents();
+  renderAll();
+  startCauldronAnimation();
+}
+
+boot();

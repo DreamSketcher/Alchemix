@@ -1,37 +1,231 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>ALCHEMIX v0.2 — Логическая алхимическая головоломка</title>
-  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
-  <link rel="stylesheet" href="./styles.css" />
-</head>
-<body>
-  <div class="device-shell">
-    <header class="app-header">
-      <div class="brand-row">
-        <img src="/icon.svg" alt="Alchemix" class="brand-icon" />
-        <div>
-          <div class="brand-title">ALCHEMIX <span class="ver-tag">v0.2</span></div>
-          <div class="brand-sub" id="header-subtitle">Логическая алхимическая головоломка</div>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>ALCHEMIX — Лавка сомнительного алхимика</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div id="app" class="apothecary-shell">
+      <!-- Top Candlelit Ledger Bar -->
+      <header class="ledger-header">
+        <div class="brand-cluster">
+          <span class="candle-emblem" aria-hidden="true">🕯️</span>
+          <div>
+            <h1 id="hdr-title" class="brand-title">ALCHEMIX</h1>
+            <p id="hdr-subtitle" class="brand-sub">Лавка в Вересковом переулке</p>
+          </div>
         </div>
-      </div>
-      <div class="header-meta">
-        <span class="seed-pill" id="header-seed-pill" title="Текущий Seed и прогресс заказов">Seed: —</span>
-        <button class="lang-chip" id="quick-lang-btn" type="button">RU</button>
-      </div>
-    </header>
 
-    <main class="screen-viewport" id="screen-container">
-      <!-- Dynamic 2D Screen Content -->
-    </main>
+        <div class="meters-strip" id="meters-strip">
+          <div class="meter-pill meter-day" id="meter-day" title="День кампании и очередь у окошка">
+            <span class="meter-icon">🌙</span>
+            <span id="val-day">День 1/7 · Гость 1/3</span>
+          </div>
+          <div class="meter-pill meter-gold" id="meter-gold" title="Золотые монеты (вечерняя аренда лавки: 12 🪙)">
+            <span class="meter-icon">🪙</span>
+            <span id="val-gold">35</span>
+          </div>
+          <div class="meter-pill meter-rep" id="meter-rep" title="Репутация в квартале (0..100)">
+            <span class="meter-icon">★</span>
+            <span id="val-rep">50</span>
+          </div>
+          <div class="meter-pill meter-sus" id="meter-sus" title="Подозрение Городского Дозора (при 100% — арест!)">
+            <span class="meter-icon">👁</span>
+            <span id="val-sus">Дозор: 15%</span>
+            <span class="sus-mini-track"><span id="sus-mini-fill" class="sus-mini-fill"></span></span>
+          </div>
+        </div>
 
-    <nav class="bottom-nav" id="bottom-nav">
-      <!-- Mobile Bottom Navigation -->
-    </nav>
-  </div>
+        <div class="header-actions">
+          <button id="btn-open-grimoire" class="brass-btn" type="button">📖 Гримуар (0)</button>
+          <button id="btn-open-seed" class="brass-btn" type="button">🎲 Seed</button>
+          <button id="btn-sfx-toggle" class="brass-btn icon-only" type="button" title="Звуки мастерской">🔊</button>
+          <button id="btn-lang-toggle" class="brass-btn" type="button">RU</button>
+        </div>
+      </header>
 
-  <script type="module" src="./app.js"></script>
-</body>
+      <!-- Floating Reaction / Consequence Toast -->
+      <div id="toast-area" class="toast-area" aria-live="polite"></div>
+
+      <!-- DAY PHASE: Unified Shady Apothecary Workshop -->
+      <main id="phase-day" class="workshop-grid">
+        <!-- Left Column: Shutter Visitor Window + Bubbling Cauldron -->
+        <section class="stage-column">
+          <!-- Last Visitor Departure Echo -->
+          <div id="last-feedback-card" class="feedback-echo hidden"></div>
+
+          <!-- Shuttered Counter Window -->
+          <article class="shutter-card" id="visitor-card">
+            <div class="shutter-top-bar">
+              <span id="vis-archetype-badge" class="archetype-tag">Посетитель</span>
+              <span id="vis-counter-badge" class="queue-tag">Гость 1 из 3</span>
+            </div>
+
+            <div class="visitor-body">
+              <div class="portrait-medallion" id="vis-portrait">🗝️</div>
+              <div class="visitor-speech-wrap">
+                <h2 id="vis-name" class="visitor-name">Кривой Хорёк</h2>
+                <blockquote id="vis-quote" class="parchment-quote"></blockquote>
+              </div>
+            </div>
+
+            <div class="deduction-strip">
+              <span class="deduction-icon">💡</span>
+              <p id="vis-hint" class="deduction-text"></p>
+            </div>
+          </article>
+
+          <!-- Live Copper Cauldron Workbench -->
+          <article class="cauldron-card" id="cauldron-card">
+            <div class="cauldron-header">
+              <div>
+                <h3 id="cauldron-title" class="section-heading">Медный котёл на углях</h3>
+                <p id="pot-step-trail" class="step-trail">Котёл пуст — выбери склянку на полке</p>
+              </div>
+              <div class="instability-box" id="instability-box" title="При 3 молниях котёл рванёт (+12% Подозрения Дозора)! Морозная соль охлаждает котёл.">
+                <span id="instability-label" class="instab-label">Нестабильность:</span>
+                <span id="instability-pips" class="instab-pips">○ ○ ○</span>
+              </div>
+            </div>
+
+            <div class="cauldron-stage-row">
+              <div class="canvas-holder">
+                <canvas id="cauldron-canvas" width="240" height="210"></canvas>
+              </div>
+
+              <div class="potion-readout">
+                <div id="potion-sensory" class="sensory-box">
+                  Котёл пуст и ждёт первой склянки.
+                </div>
+                <div id="potion-props-list" class="prop-badges-wrap"></div>
+                <div id="potion-verdict-hint" class="verdict-preview"></div>
+              </div>
+            </div>
+
+            <div class="cauldron-actions">
+              <button id="btn-serve" class="action-btn btn-serve" type="button" disabled>
+                🧪 Продать зелье гостю
+              </button>
+              <button id="btn-dump" class="action-btn btn-dump" type="button" disabled>
+                🫗 Вылить в сток
+              </button>
+              <button id="btn-refuse" class="action-btn btn-refuse" type="button">
+                🚪 Выставить за дверь
+              </button>
+            </div>
+          </article>
+        </section>
+
+        <!-- Right Column: Wooden Apothecary Bottle Shelves -->
+        <section class="shelf-column">
+          <div class="shelf-header-bar">
+            <div>
+              <h3 id="shelf-title" class="section-heading">Полки со склянками</h3>
+              <p id="litmus-indicator" class="litmus-sub">🔍 Лакмусовая капля на гостя: 1</p>
+            </div>
+            <div class="shelf-filter-pills" id="shelf-filters">
+              <button data-filter="all" class="filter-pill active" type="button">Все</button>
+              <button data-filter="base" class="filter-pill" type="button">Основы</button>
+              <button data-filter="reagent" class="filter-pill" type="button">Реагенты</button>
+              <button data-filter="occult" class="filter-pill" type="button">Тайны Seed</button>
+            </div>
+          </div>
+
+          <div id="shelves-container" class="shelves-scroll"></div>
+        </section>
+      </main>
+
+      <!-- NIGHT PHASE: Evening Gazette & Night Peddler Market -->
+      <main id="phase-night" class="night-layout hidden">
+        <section class="gazette-paper">
+          <div class="gazette-masthead">
+            <span class="gazette-ornament">✦ ВЕЧЕРНИЙ ВЫПУСК ✦</span>
+            <h2 id="gazette-title">Вечерний вестник Верескового переулка</h2>
+            <p id="gazette-date" class="gazette-sub">Итоги смены — День 1</p>
+          </div>
+          <div id="gazette-articles" class="gazette-columns"></div>
+
+          <div class="night-ledger-summary">
+            <div id="night-rent-note" class="rent-callout"></div>
+            <div class="night-cta-row">
+              <button id="btn-bribe" class="action-btn btn-bribe" type="button">
+                🕵️ Подкупить патруль (-22% Дозора · 18 🪙)
+              </button>
+              <button id="btn-next-day" class="action-btn btn-next-day" type="button">
+                🕯 Заплатить аренду (12 🪙) и открыть новый день →
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <section class="peddler-market">
+          <div class="peddler-header">
+            <div>
+              <h3 id="market-title" class="section-heading">Тележка ночного старьёвщика</h3>
+              <p id="market-sub" class="step-trail">Пополни опустевшие склянки перед рассветом</p>
+            </div>
+            <span id="market-gold-badge" class="market-gold">🪙 35</span>
+          </div>
+          <div id="market-grid" class="market-grid"></div>
+        </section>
+      </main>
+
+      <!-- ENDING PHASE: Victory / Arrest / Debt -->
+      <main id="phase-ending" class="ending-layout hidden">
+        <div class="ending-scroll-card">
+          <div id="ending-icon" class="ending-emblem">🏆</div>
+          <h2 id="ending-title" class="ending-heading">Седьмая ночь позади!</h2>
+          <p id="ending-desc" class="ending-text"></p>
+          <div id="ending-stats" class="ending-stats-row"></div>
+          <div id="ending-chronicle" class="ending-chronicle"></div>
+          <div class="ending-buttons">
+            <button id="btn-endless" class="action-btn btn-serve" type="button">
+              ♾ Продолжить в бесконечном режиме
+            </button>
+            <button id="btn-restart-run" class="action-btn btn-bribe" type="button">
+              🎲 Начать новую лавку
+            </button>
+          </div>
+        </div>
+      </main>
+
+      <!-- Slide-Over Alchemist's Grimoire Drawer -->
+      <aside id="grimoire-drawer" class="drawer-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="grimoire-sheet">
+          <div class="grimoire-top">
+            <h2 id="grimoire-heading">📖 Гримуар и памятка алхимика</h2>
+            <button id="btn-close-grimoire" class="brass-btn" type="button">✕ Закрыть</button>
+          </div>
+          <div id="grimoire-content" class="grimoire-body"></div>
+        </div>
+      </aside>
+
+      <!-- Seed / New World Modal -->
+      <aside id="seed-modal" class="drawer-backdrop hidden" role="dialog" aria-modal="true">
+        <div class="seed-dialog">
+          <div class="grimoire-top">
+            <h2 id="seed-modal-title">🎲 Выбрать мир (Seed)</h2>
+            <button id="btn-close-seed" class="brass-btn" type="button">✕</button>
+          </div>
+          <p id="seed-modal-desc" class="seed-desc">
+            Обычные травы и кислоты подчиняются логике природы всегда, а вот свойства 4 Тайных реликвий и порядок гостей уникальны для каждого Seed!
+          </p>
+          <div class="seed-input-row">
+            <input id="input-seed" type="text" class="seed-input" value="48291" maxlength="64" />
+            <button id="btn-random-seed" class="brass-btn" type="button">🎲 Случайный</button>
+          </div>
+          <div class="preset-row" id="preset-seeds-row"></div>
+          <div id="seed-hash-readout" class="seed-hash"></div>
+          <button id="btn-confirm-new-seed" class="action-btn btn-serve full-w" type="button">
+            🕯 Открыть новую лавку в этом мире
+          </button>
+        </div>
+      </aside>
+    </div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
 </html>
