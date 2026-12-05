@@ -1,0 +1,105 @@
+name: Build Android APK (Godot 4)
+
+on:
+  push:
+    branches: [arena/22dd045a-alchemix]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+  release:
+    types: [published]
+
+concurrency:
+  group: android-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_VERSION: "4.7.2"
+  GODOT_RELEASE: "4.7.2-stable"
+  APK_PATH: "build/android/Alchemix.apk"
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Godot runtime libraries
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            libx11-6 libxcursor1 libxrandr2 libxi6 libgl1 \
+            libpulse0 libasound2 libudev1 libfontconfig1 unzip
+
+      - name: Set up JDK (for keytool)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Godot engine (headless)
+        run: |
+          set -euo pipefail
+          URL="https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_RELEASE }}/Godot_v${{ env.GODOT_RELEASE }}_linux.x86_64.zip"
+          echo "Fetching Godot $URL"
+          curl -fSL "$URL" -o godot.zip
+          unzip -o godot.zip
+          mv "Godot_v${{ env.GODOT_RELEASE }}_linux.x86_64" godot
+          chmod +x godot
+          ./godot --headless --version
+
+      - name: Download & install Android export templates
+        run: |
+          set -euo pipefail
+          URL="https://github.com/godotengine/godot-builds/releases/download/${{ env.GODOT_RELEASE }}/Godot_v${{ env.GODOT_RELEASE }}_export_templates.tpz"
+          echo "Fetching templates $URL"
+          curl -fSL "$URL" -o templates.tpz
+          rm -rf templates_extract && mkdir -p templates_extract
+          unzip -o templates.tpz -d templates_extract
+          VERSION=$(cat templates_extract/templates/version.txt)
+          echo "Template version: $VERSION"
+          mkdir -p "$HOME/.local/share/godot/export_templates/$VERSION"
+          cp -r templates_extract/templates/* "$HOME/.local/share/godot/export_templates/$VERSION/"
+          ls -la "$HOME/.local/share/godot/export_templates/$VERSION/"
+
+      - name: Generate debug keystore
+        run: |
+          set -euo pipefail
+          KEYSTORE="$PWD/android.keystore"
+          keytool -genkeypair -v -keystore "$KEYSTORE" -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias alchemix -storepass android -keypass android \
+            -dname "CN=Alchemix, OU=Dev, O=Alchemix, C=US"
+          echo "KEYSTORE=$KEYSTORE" >> "$GITHUB_ENV"
+
+      - name: Wire keystore into Android export preset
+        run: |
+          set -euo pipefail
+          sed -i "s#keystore/release=\"\"#keystore/release=\"$KEYSTORE\"#" export_presets.cfg
+          sed -i "s#keystore/release_user=\"\"#keystore/release_user=\"alchemix\"#" export_presets.cfg
+          sed -i "s#keystore/release_password=\"\"#keystore/release_password=\"android\"#" export_presets.cfg
+          sed -i "s#keystore/debug=\"\"#keystore/debug=\"$KEYSTORE\"#" export_presets.cfg
+          sed -i "s#keystore/debug_user=\"\"#keystore/debug_user=\"alchemix\"#" export_presets.cfg
+          sed -i "s#keystore/debug_password=\"\"#keystore/debug_password=\"android\"#" export_presets.cfg
+          grep -n "keystore/" export_presets.cfg
+
+      - name: Import project & export Android APK
+        run: |
+          set -euo pipefail
+          ./godot --headless --import
+          ./godot --headless --export-release "Android" "$APK_PATH"
+          ls -la build/android/
+          echo "APK size: $(stat -c%s "$APK_PATH") bytes"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: alchemix-android-apk
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+
+      - name: Attach APK to GitHub Release (when a release is published)
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.APK_PATH }}

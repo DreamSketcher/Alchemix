@@ -12,7 +12,7 @@ config_version=5
 
 config/name="Alchemix"
 config/description="Мобильная исследовательская игра о последовательном преобразовании свойств веществ по скрытым правилам Seed-мира."
-config/version="0.1.0"
+config/version="0.7.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "Mobile")
 config/icon="res://icon.svg"
