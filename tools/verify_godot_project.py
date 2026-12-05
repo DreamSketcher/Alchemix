@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """
-Static & structural verifier for Alchemix v0.3.0 ("Лавка сомнительного алхимика" / Shady Apothecary).
+Static & structural verifier for Alchemix v0.6.0 ("Лавка сомнительного алхимика" / Shady Apothecary).
 Checks:
 1. GDScript 2.0 AST syntax (`gdparse`) and lint cleanliness (`gdlint`) across all `.gd` files.
 2. Pure Core isolation (`src/core/` must not depend on Control/Node2D/CanvasItem/SceneTree).
 3. `project.godot`, `.tscn`, and `export_presets.cfg` `res://` path integrity.
-4. v0.3.0 JSON catalog schemas (`16` ingredients: 5 bases, 7 reagents, 4 Seed relics; `22` properties; `>= 21` multi-outcome visitors; RU/EN parity).
-5. Reference SplitMix64 + xoshiro128** digest parity (`hash_hex_128('seed=48291')`).
+4. v0.6.0 JSON catalog schemas (`16` ingredients: 5 bases, 7 reagents, 4 Seed relics; `22` properties; `>= 30` story visitors; `52,500` procedural quests; `4` Nemesis profiles; RU/EN parity).
+5. Reference SFC32 + FNV-1a digest parity (`hash_hex_128('seed=48291')`).
 """
 
 from __future__ import annotations
@@ -155,12 +155,19 @@ def main() -> int:
         len(grammar.get("personas", []))
         * len(grammar.get("districts", []))
         * len(grammar.get("scenarios", []))
-        * 6
+        * 7
     )
-    if q_space < 1000:
-        errors.append(f"Expected >= 1000 combinatorial quests in quest_grammar.json, got {q_space}")
+    if q_space < 50000:
+        errors.append(f"Expected >= 50000 combinatorial quests in quest_grammar.json, got {q_space}")
     if len(grammar.get("forensic_scenes", [])) < 6:
         errors.append("Expected >= 6 forensic incident scene templates")
+    nem_profiles = grammar.get("nemesis_profiles", [])
+    if len(nem_profiles) < 4:
+        errors.append(f"Expected >= 4 nemesis_profiles in quest_grammar.json, got {len(nem_profiles)}")
+    for np in nem_profiles:
+        for p in np.get("wanted", []):
+            if p not in prop_ids:
+                errors.append(f"Nemesis {np.get('id')} references unknown property '{p}'")
     for sc in grammar.get("scenarios", []):
         for p in sc.get("wanted", []) + sc.get("taboo", []) + sc.get("twist_req", []):
             if p not in prop_ids:
