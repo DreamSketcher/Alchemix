@@ -42,18 +42,18 @@ func register_experiment_steps(experiment_id: String, steps: Array) -> Array:
 		var context_key: String = prev_state.canonical_key() if prev_state != null else ""
 		var simultaneous_count: int = transitions.size()
 		var changed_inputs_in_step: Array[String] = []
-		for tr in transitions:
-			changed_inputs_in_step.append(str(tr.get("input_property", "")))
+		for trans in transitions:
+			changed_inputs_in_step.append(str(trans.get("input_property", "")))
 		changed_inputs_in_step = StateCanonicalizer.canonicalize(changed_inputs_in_step)
 
-		for tr in transitions:
-			var rule_id: String = str(tr.get("rule_id", ""))
-			var in_prop: String = str(tr.get("input_property", ""))
-			var reagent: String = str(tr.get("reagent", ""))
-			var out_prop: String = str(tr.get("output_property", ""))
-			var category: String = str(tr.get("category", "standard"))
-			var req_prop: String = str(tr.get("required_property", ""))
-			var forb_props: Array = tr.get("forbidden_properties", [])
+		for trans in transitions:
+			var rule_id: String = str(trans.get("rule_id", ""))
+			var in_prop: String = str(trans.get("input_property", ""))
+			var reagent: String = str(trans.get("reagent", ""))
+			var out_prop: String = str(trans.get("output_property", ""))
+			var category: String = str(trans.get("category", "standard"))
+			var req_prop: String = str(trans.get("required_property", ""))
+			var forb_props: Array = trans.get("forbidden_properties", [])
 			var pair_key: String = rule_id if not rule_id.is_empty() else (in_prop + "::" + reagent)
 
 			if not _discoveries_by_pair.has(pair_key):

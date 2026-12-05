@@ -3,8 +3,6 @@ extends Control
 ## Compact 480x700-friendly layout, 5 experimental task constraints, Guild Assays,
 ## meaningful failure fines & Guild Strikes, and Night Workshop Upgrades.
 
-signal navigate_requested(screen_id: String)
-
 var _show_grimoire: bool = false
 var _show_bounties: bool = false
 var _status_banner: String = ""
@@ -13,9 +11,11 @@ var _status_banner: String = ""
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	if GameSession.current_world.is_empty():
-		GameSession.create_new_world(
-			str(GameSession.catalogs.get("world_config", {}).get("default_seed", "48291"))
-		)
+		var loaded: Dictionary = GameSession.load_saved_world()
+		if not bool(loaded.get("ok", false)):
+			GameSession.create_new_world(
+				str(GameSession.catalogs.get("world_config", {}).get("default_seed", "48291"))
+			)
 	GameSession.shop_updated.connect(refresh_screen)
 	GameSession.settings_updated.connect(func(_s: Dictionary) -> void: refresh_screen())
 	refresh_screen()

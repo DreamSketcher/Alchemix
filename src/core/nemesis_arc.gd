@@ -237,8 +237,8 @@ static func compute_next_potency(
 	for ip in ing_meta.get("properties", []):
 		if prev_props.has(str(ip)):
 			reinforced[str(ip)] = true
-	for tr in transitions:
-		var out_p: String = str(tr.get("output_property", ""))
+	for trans in transitions:
+		var out_p: String = str(trans.get("output_property", ""))
 		if prev_props.has(out_p):
 			reinforced[out_p] = true
 	var next_pot: Dictionary = {}

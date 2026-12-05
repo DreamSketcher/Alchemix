@@ -967,11 +967,11 @@ func _advance_visitor_or_night() -> void:
 
 
 func _record_discovered_transitions(transitions: Array) -> void:
-	for tr in transitions:
+	for trans in transitions:
 		var rec_key: String = "%s+%s->%s" % [
-			str(tr.get("input_property", "")),
-			str(tr.get("reagent", "")),
-			str(tr.get("output_property", "")),
+			str(trans.get("input_property", "")),
+			str(trans.get("reagent", "")),
+			str(trans.get("output_property", "")),
 		]
 		var exists: bool = false
 		for d in discovered_recipes:
@@ -981,8 +981,8 @@ func _record_discovered_transitions(transitions: Array) -> void:
 		if not exists:
 			discovered_recipes.append({
 				"key": rec_key,
-				"input_property": str(tr.get("input_property", "")),
-				"reagent": str(tr.get("reagent", "")),
-				"output_property": str(tr.get("output_property", "")),
-				"category": str(tr.get("category", "standard")),
+				"input_property": str(trans.get("input_property", "")),
+				"reagent": str(trans.get("reagent", "")),
+				"output_property": str(trans.get("output_property", "")),
+				"category": str(trans.get("category", "standard")),
 			})

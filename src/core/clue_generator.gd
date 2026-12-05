@@ -34,9 +34,9 @@ static func generate_clues_and_notes(
 		var tr_reag: String = str(first_tr.get("reagent", ""))
 		key_reagent_cat = str(ingredients_by_id.get(tr_reag, {}).get("category", "reagent"))
 
-	for tr in transitions:
-		if str(tr.get("category", "")) == "catalyst" or str(tr.get("category", "")) == "multistage":
-			catalyst_step_prop = str(tr.get("input_property", ""))
+	for trans in transitions:
+		if str(trans.get("category", "")) == "catalyst" or str(trans.get("category", "")) == "multistage":
+			catalyst_step_prop = str(trans.get("input_property", ""))
 			break
 
 	var out_cat: String = str(properties_by_id.get(key_out_prop, {}).get("category", "physical"))

@@ -113,8 +113,8 @@ static func evaluate_attempt(
 		if ingredients_by_id.has(iid):
 			present_cats[str(ingredients_by_id[iid].get("category", ""))] = true
 	for st in steps:
-		for tr in st.get("transitions", []):
-			present_cats[str(tr.get("category", ""))] = true
+		for trans in st.get("transitions", []):
+			present_cats[str(trans.get("category", ""))] = true
 
 	var missing_cats: Array[String] = []
 	for rc in req_cats:

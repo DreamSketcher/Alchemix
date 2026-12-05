@@ -259,6 +259,25 @@ static func apply_step(
 	}
 
 
+static func run_full_sequence(
+	full_sequence: Array,
+	ingredients_by_id: Dictionary,
+	rules: Array,
+	max_properties: int = 8
+) -> Dictionary:
+	if full_sequence.is_empty():
+		return {
+			"ok": false,
+			"error": "empty_sequence",
+			"initial_state": MixtureState.new([], 0),
+			"final_state": MixtureState.new([], 0),
+			"steps": [],
+		}
+	return RuleEngine.run_sequence(
+		str(full_sequence[0]), full_sequence.slice(1), ingredients_by_id, rules, max_properties
+	)
+
+
 static func _extract_primary_output(effects: Array) -> String:
 	for eff in effects:
 		if typeof(eff) != TYPE_DICTIONARY:

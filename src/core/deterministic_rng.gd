@@ -106,6 +106,10 @@ func next_range(bound: int) -> int:
 	return next_u32() % bound
 
 
+func next_int(bound: int) -> int:
+	return next_range(bound)
+
+
 func shuffle_copy(items: Array) -> Array:
 	var copy: Array = items.duplicate()
 	var n: int = copy.size()

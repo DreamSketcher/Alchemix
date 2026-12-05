@@ -3,8 +3,6 @@ extends Control
 ## player-discovered property transitions and reaction laws (`standard`, `order`,
 ## `catalyst`, `multistage`).
 
-signal navigate_requested(screen_id: String)
-
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

@@ -2,8 +2,6 @@ extends Control
 ## Encyclopedia screen: Reference codex for the 24 Ingredients (across 5 categories),
 ## 50 Properties (shrouding undiscovered synthesized properties as `???`), and 4 Reaction Mechanics.
 
-signal navigate_requested(screen_id: String)
-
 var _tab: String = "substances"
 
 

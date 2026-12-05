@@ -57,6 +57,69 @@ def find_gdtool(name: str) -> str | None:
     return shutil.which(name)
 
 
+def verify_gdscript_semantics(gd_files: list[Path], errors: list[str]) -> None:
+    object_syms = {
+        "tr", "tr_n", "free", "get_class", "is_class", "set", "get", "notification",
+        "to_string", "get_instance_id", "set_script", "get_script", "set_meta", "get_meta",
+        "has_meta", "emit_signal", "call", "call_deferred", "set_deferred", "has_method",
+        "has_signal", "connect", "disconnect", "is_connected",
+    }
+    node_syms = {
+        "name", "owner", "visible", "modulate", "position", "rotation", "size", "scale",
+        "tooltip_text", "focus_mode", "mouse_filter", "theme", "custom_minimum_size",
+        "get_tree", "get_viewport", "add_child", "remove_child", "get_children",
+        "get_parent", "queue_free", "show", "hide", "grab_focus",
+    }
+    classes: dict[str, dict] = {}
+    for p in gd_files:
+        txt = p.read_text(encoding="utf-8")
+        cm = re.search(r"^class_name\s+(\w+)", txt, re.M)
+        em = re.search(r"^extends\s+(\w+)", txt, re.M)
+        cname = cm.group(1) if cm else p.stem
+        ext = em.group(1) if em else "Object"
+        funcs = set(re.findall(r"^(?:static\s+)?func\s+(\w+)\s*\(", txt, re.M))
+        sigs = set(re.findall(r"^signal\s+(\w+)", txt, re.M))
+        classes[cname] = {"path": p, "extends": ext, "funcs": funcs, "signals": sigs, "txt": txt}
+
+    for info in classes.values():
+        p = info["path"]
+        txt = info["txt"]
+        ext = info["extends"]
+        base_syms = object_syms if ext in ("RefCounted", "Object") else (object_syms | node_syms)
+
+        for sig in info["signals"]:
+            without_decl = re.sub(rf"^signal\s+{sig}\b.*$", "", txt, flags=re.M)
+            if not re.search(rf"\b{sig}\b", without_decl):
+                errors.append(f"UNUSED_SIGNAL '{sig}' in {p.relative_to(ROOT)}")
+
+        for lineno, line in enumerate(txt.splitlines(), 1):
+            if line.startswith(("\t", " ")):
+                for m in re.finditer(r"\bvar\s+(\w+)\b", line):
+                    if m.group(1) in base_syms:
+                        errors.append(f"SHADOWED_VARIABLE_BASE_CLASS '{m.group(1)}' at {p.relative_to(ROOT)}:{lineno}")
+            for m in re.finditer(r"\bfor\s+(\w+)\s+in\b", line):
+                if m.group(1) in base_syms:
+                    errors.append(f"SHADOWED_VARIABLE_BASE_CLASS '{m.group(1)}' at {p.relative_to(ROOT)}:{lineno}")
+
+        for m in re.finditer(r"\b([A-Z]\w+)\.(\w+)\s*\(", txt):
+            tcls, meth = m.group(1), m.group(2)
+            if tcls in classes and meth != "new" and meth not in classes[tcls]["funcs"]:
+                lineno = txt[: m.start()].count("\n") + 1
+                errors.append(f"Missing static method {tcls}.{meth}() at {p.relative_to(ROOT)}:{lineno}")
+
+        typed_vars = {
+            m.group(1): m.group(2)
+            for m in re.finditer(r"\b(\w+)\s*:\s*([A-Z]\w+)\b", txt)
+            if m.group(2) in classes
+        }
+        for vname, vcls in typed_vars.items():
+            for m in re.finditer(rf"\b{vname}\.(\w+)\s*\(", txt):
+                meth = m.group(1)
+                if meth not in classes[vcls]["funcs"] and meth not in object_syms:
+                    lineno = txt[: m.start()].count("\n") + 1
+                    errors.append(f"Missing method {vname}:{vcls}.{meth}() at {p.relative_to(ROOT)}:{lineno}")
+
+
 def main() -> int:
     errors: list[str] = []
 
@@ -79,6 +142,8 @@ def main() -> int:
         )
         if res.returncode != 0:
             errors.append(f"gdlint failed:\n{res.stderr or res.stdout}")
+
+    verify_gdscript_semantics(gd_files, errors)
 
     # 2. Pure Core isolation check
     forbidden_ui = re.compile(r"\b(Control|Node2D|CanvasItem|SceneTree|PanelContainer|Button)\b")

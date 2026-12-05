@@ -63,11 +63,11 @@ func refresh_screen() -> void:
 				GameSession.loc.t(
 					"menu_saved_summary",
 					{
-						"seed": save_summary["seed"],
-						"exp": save_summary["experiments_count"],
-						"disc": save_summary["discoveries_count"],
-						"solved": save_summary.get("solved_puzzles_count", 0),
-						"total_puzzles": save_summary.get("total_puzzles_count", 20),
+						"seed": str(save_summary.get("seed", "")),
+						"exp": int(save_summary.get("experiments_count", 0)),
+						"disc": int(save_summary.get("discoveries_count", 0)),
+						"solved": int(save_summary.get("solved_puzzles_count", 0)),
+						"total_puzzles": int(save_summary.get("total_puzzles_count", 20)),
 					}
 				),
 				16,

@@ -46,9 +46,9 @@ static func analyze_sequence(
 		for fid in step.get("fired_rules", []):
 			if not fired_rule_ids.has(str(fid)):
 				fired_rule_ids.append(str(fid))
-		for tr in step.get("transitions", []):
-			transitions_list.append(tr)
-			var cat: String = str(tr.get("category", "standard"))
+		for trans in step.get("transitions", []):
+			transitions_list.append(trans)
+			var cat: String = str(trans.get("category", "standard"))
 			if not reaction_categories.has(cat):
 				reaction_categories.append(cat)
 
