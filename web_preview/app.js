@@ -8,10 +8,11 @@ import {
   ForensicGenerator,
 } from "./engine.js";
 
-const STORAGE_KEY = "alchemix_shady_apothecary_v5";
+const STORAGE_KEY = "alchemix_shady_apothecary_v6";
 
 const ARCHETYPE_LABELS = {
   ru: {
+    nemesis: "🎭 ОХОТА НА ФАНТОМА",
     thief: "Взломщик",
     innkeeper: "Трактир",
     guard: "Дозор",
@@ -26,6 +27,7 @@ const ARCHETYPE_LABELS = {
     doctor: "Лазарет",
   },
   en: {
+    nemesis: "🎭 PHANTOM SHOWDOWN",
     thief: "Burglar",
     innkeeper: "Innkeeper",
     guard: "Watch",
@@ -164,6 +166,7 @@ function loadFromStorage() {
   try {
     const raw =
       localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem("alchemix_shady_apothecary_v5") ||
       localStorage.getItem("alchemix_shady_apothecary_v4") ||
       localStorage.getItem("alchemix_shady_apothecary_v3");
     if (!raw) return false;
@@ -342,6 +345,7 @@ function renderDayWorkshop() {
   const vis = shop.getCurrentVisitor();
 
   if (shop.forensicMode && fc) {
+    visCard.classList.remove("nemesis-active-card");
     visCard.classList.add("forensic-active-card");
     document.getElementById("vis-archetype-badge").textContent =
       locale === "ru"
@@ -424,6 +428,7 @@ function renderDayWorkshop() {
 
     // 2. Current Visitor & Experimental Constraints
     if (vis) {
+      visCard.classList.toggle("nemesis-active-card", Boolean(vis.is_nemesis));
       const vp = shop.getVisitorProgress();
       const qSpace = QuestComposer.countQuestSpace(catalogs.questGrammar);
       const archText = vis.is_procedural
@@ -464,23 +469,33 @@ function renderDayWorkshop() {
     ? "Медный котёл"
     : "Copper Cauldron";
 
+  const concBtn = document.getElementById("btn-app-concentrate");
   const distBtn = document.getElementById("btn-app-distill");
   const ventBtn = document.getElementById("btn-app-vent");
+  concBtn.classList.toggle("hidden", shop.forensicMode);
   distBtn.classList.toggle("hidden", shop.forensicMode);
   ventBtn.classList.toggle("hidden", shop.forensicMode);
+  concBtn.textContent = `🔥II·${shop.apparatusLeft}`;
   distBtn.textContent = `💧${shop.apparatusLeft}`;
   ventBtn.textContent = `❄️${shop.apparatusLeft}`;
   const baseImps = ["aqua", "heat", "chill", "grease", "spirit", "metal", "crystal"];
+  const maxInstab = shop.getExplosionThreshold();
+  const canConcentrate =
+    !shop.forensicMode &&
+    shop.apparatusLeft > 0 &&
+    shop.potIngredients.length > 0 &&
+    shop.potInstability + 1 < maxInstab &&
+    shop.potState.properties.some((p) => Number(shop.potPotency?.[p] || 1) < 2);
   const canDistill =
     !shop.forensicMode &&
     shop.apparatusLeft > 0 &&
     shop.potState.properties.length > 1 &&
     shop.potState.properties.some((p) => baseImps.includes(p));
   const canVent = !shop.forensicMode && shop.apparatusLeft > 0 && shop.potInstability > 0;
+  concBtn.disabled = !canConcentrate;
   distBtn.disabled = !canDistill;
   ventBtn.disabled = !canVent;
 
-  const maxInstab = shop.getExplosionThreshold();
   const pips = Array.from({ length: maxInstab }, (_, idx) =>
     idx < shop.potInstability ? "⚡" : "○"
   ).join(" ");
@@ -510,12 +525,14 @@ function renderDayWorkshop() {
   propsWrap.innerHTML = "";
   for (const pid of shop.potState.properties) {
     const pMeta = catalogs.propertiesById[pid] || {};
+    const isPot2 = Number(shop.potPotency?.[pid] || 1) >= 2;
     const chip = document.createElement("span");
-    chip.className = "prop-chip";
+    chip.className = `prop-chip ${isPot2 ? "potency-2" : ""}`;
     chip.style.borderColor = pMeta.color || "#d4a445";
+    const potBadge = isPot2 ? `<span class="potency-roman">II</span>` : "";
     chip.innerHTML = `<span style="width:7px;height:7px;border-radius:50%;background:${
       pMeta.color || "#d4a445"
-    }"></span>${propName(pid)}`;
+    }"></span>${propName(pid)}${potBadge}`;
     propsWrap.appendChild(chip);
   }
 
@@ -544,20 +561,22 @@ function renderDayWorkshop() {
     const preview = VisitorResolver.evaluatePotionForVisitor(
       vis,
       shop.potState.properties,
-      shop.potIngredients
+      shop.potIngredients,
+      shop.potPotency
     );
+    const hasMasterPot2 = Object.values(shop.potPotency || {}).some((lv) => Number(lv) >= 2);
     if (preview.outcome === "twist") {
       verdictEl.classList.add("v-twist");
       verdictEl.textContent =
         locale === "ru"
-          ? "✨ ХИТРОСТЬ МАСТЕРА готова к подаче!"
-          : "✨ MASTER TWIST ready to serve!";
+          ? `✨ ХИТРОСТЬ МАСТЕРА готова к подаче!${hasMasterPot2 ? " (+20% за Концентрат II!)" : ""}`
+          : `✨ MASTER TWIST ready to serve!${hasMasterPot2 ? " (+20% Potency II bonus!)" : ""}`;
     } else if (preview.outcome === "clean") {
       verdictEl.classList.add("v-clean");
       verdictEl.textContent =
         locale === "ru"
-          ? "✓ Чистая формула — все условия соблюдены."
-          : "✓ Clean formula — all conditions met.";
+          ? `✓ Чистая формула — все условия соблюдены.${hasMasterPot2 ? " (+20% за Концентрат II!)" : ""}`
+          : `✓ Clean formula — all conditions met.${hasMasterPot2 ? " (+20% Potency II bonus!)" : ""}`;
     } else if (preview.outcome === "tainted") {
       verdictEl.classList.add("v-tainted");
       const badNames = preview.tainted_by.map((p) => propName(p)).join(", ");
@@ -565,6 +584,12 @@ function renderDayWorkshop() {
         locale === "ru"
           ? `⚠️ Примесь (${badNames}): урезанная плата и скандал в газете!`
           : `⚠️ Impurity (${badNames}): reduced pay & Gazette scandal!`;
+    } else if (preview.violation === "weak_potency") {
+      verdictEl.classList.add("v-tainted");
+      verdictEl.textContent =
+        locale === "ru"
+          ? "🔥 Нужен Концентрат II! Нажми 🔥II или насыть свойство повторно."
+          : "🔥 Needs Potency II! Press 🔥II or reinforce the property.";
     } else {
       verdictEl.classList.add("v-danger");
       const estFine =
@@ -605,11 +630,12 @@ function renderDayWorkshop() {
       Number(fc.suspicion_relief || 15) + Number(shop.cityEvent?.forensic_bonus_sus || 0);
     serveBtn.textContent = t("btn_forensic_submit", { pay: fPay, sus: fSus });
     refuseBtn.textContent = t("btn_forensic_exit");
+    dumpBtn.textContent = t("btn_dump");
   } else {
     serveBtn.textContent = t("btn_serve");
     refuseBtn.textContent = t("btn_refuse");
+    dumpBtn.textContent = `${t("btn_dump")} · ♻️${shop.slagVat || 0}/3`;
   }
-  dumpBtn.textContent = t("btn_dump");
 
   renderBottleShelves(shop.forensicMode ? null : vis);
 }
@@ -909,9 +935,85 @@ function renderNightPhase() {
       : `🏆 Pay Rent (${rent} 🪙) & Claim Day 7 Victory!`
     : t("btn_next_day", { rent });
 
+  // Night Apprentice Expeditions
+  document.getElementById("expeditions-title").textContent =
+    locale === "ru" ? "🌙 Ночные вылазки подмастерья" : "🌙 Apprentice Night Expeditions";
+  document.getElementById("expeditions-sub").textContent = shop.expeditionDone
+    ? locale === "ru"
+      ? "✓ Подмастерье уже вернулся с вылазки этой ночью"
+      : "✓ Apprentice already returned from tonight's expedition"
+    : locale === "ru"
+    ? "Одна вылазка за ночь — сбор реагентов или слежка за Фантомом"
+    : "One dispatch per night — forage reagents or tail the Phantom";
+  document.getElementById("market-gold-badge").textContent = `🪙 ${shop.gold}`;
+
+  const expDefs = [
+    {
+      id: "exp_marsh",
+      cost: 6,
+      title_ru: "🌿 Болотный сбор",
+      title_en: "🌿 Marsh Forage",
+      desc_ru: "3 обычные склянки (0% 👁)",
+      desc_en: "3 mundane phials (0% 👁)",
+    },
+    {
+      id: "exp_mine",
+      cost: 9,
+      title_ru: "⛏️ Старые штольни",
+      title_en: "⛏️ Deep Mineshaft",
+      desc_ru: "2 склянки + 1 Реликвия Seed (+6% 👁)",
+      desc_en: "2 phials + 1 Seed Relic (+6% 👁)",
+    },
+    {
+      id: "exp_tail",
+      cost: 10,
+      title_ru: "🕵️ Слежка по крышам",
+      title_en: "🕵️ Rooftop Surveillance",
+      desc_ru: "-8% 👁 Дозора, +1 улика Фантома и 1 склянка",
+      desc_en: "-8% 👁 Watch, +1 Phantom clue & 1 phial",
+    },
+  ];
+  const expGrid = document.getElementById("expeditions-grid");
+  expGrid.innerHTML = "";
+  for (const ex of expDefs) {
+    const eCard = document.createElement("div");
+    eCard.className = `upgrade-card ${shop.expeditionDone ? "owned" : ""}`;
+    eCard.innerHTML = `
+      <div>
+        <div style="font-weight:700;font-size:0.78rem;color:#fde68a;">
+          ${ex[`title_${locale}`]}
+        </div>
+        <div style="font-size:0.7rem;color:var(--text-muted);margin-top:2px;">
+          ${ex[`desc_${locale}`]}
+        </div>
+      </div>
+    `;
+    const eBtn = document.createElement("button");
+    eBtn.type = "button";
+    eBtn.className = "buy-btn";
+    eBtn.disabled = shop.expeditionDone || shop.gold < ex.cost;
+    eBtn.textContent = shop.expeditionDone ? "✓" : `${ex.cost} 🪙`;
+    eBtn.addEventListener("click", () => {
+      const er = shop.performNightAction(ex.id);
+      if (er.ok) {
+        playSfx("react");
+        const lootTxt = (er.loot || []).map((id) => ingName(id)).join(", ");
+        const clueTxt = er.clue_added
+          ? locale === "ru"
+            ? ` · 🕸️ Улика Фантома (${er.clues_found}/3)!`
+            : ` · 🕸️ Phantom Clue (${er.clues_found}/3)!`
+          : "";
+        showToast(`🌙 ${lootTxt}${clueTxt}`);
+        saveToStorage();
+        renderAll();
+      }
+    });
+    eCard.appendChild(eBtn);
+    expGrid.appendChild(eCard);
+  }
+
   // Workshop Upgrades
   document.getElementById("upgrades-title").textContent = t("upgrades_title");
-  document.getElementById("market-gold-badge").textContent = `🪙 ${shop.gold}`;
   const upgGrid = document.getElementById("upgrades-grid");
   upgGrid.innerHTML = "";
   for (const u of catalogs.balance?.shop?.upgrades || []) {
@@ -985,6 +1087,7 @@ function renderEndingPhase() {
   const phase = shop.phase;
   const iconMap = {
     victory: "🏆",
+    victory_detective: "🕵️‍♂️",
     defeat_arrest: "⛓️",
     defeat_debt: "📜",
     defeat_reputation: "☠️",
@@ -992,12 +1095,14 @@ function renderEndingPhase() {
   document.getElementById("ending-icon").textContent = iconMap[phase] || "🕯";
   const titleKeyMap = {
     victory: "victory_title",
+    victory_detective: "victory_detective_title",
     defeat_arrest: "defeat_arrest_title",
     defeat_debt: "defeat_debt_title",
     defeat_reputation: "defeat_rep_title",
   };
   const descKeyMap = {
     victory: "victory_desc",
+    victory_detective: "victory_detective_desc",
     defeat_arrest: "defeat_arrest_desc",
     defeat_debt: "defeat_debt_desc",
     defeat_reputation: "defeat_rep_desc",
@@ -1023,7 +1128,7 @@ function renderEndingPhase() {
   }
 
   const endBtn = document.getElementById("btn-endless");
-  endBtn.classList.toggle("hidden", phase !== "victory");
+  endBtn.classList.toggle("hidden", phase !== "victory" && phase !== "victory_detective");
   endBtn.textContent = t("btn_endless");
   document.getElementById("btn-restart-run").textContent = t("btn_restart");
 }
@@ -1031,11 +1136,81 @@ function renderEndingPhase() {
 function renderBountiesModal() {
   document.getElementById("bounties-heading").textContent =
     locale === "ru"
-      ? `⚗️ Эксперименты Гильдии (День ${shop.day})`
-      : `⚗️ Guild Lab Assays (Day ${shop.day})`;
+      ? `⚗️ Досье лавки: Контракты, Фракции и Фантом (День ${shop.day})`
+      : `⚗️ Shop Dossier: Contracts, Factions & Phantom (Day ${shop.day})`;
 
   const host = document.getElementById("bounties-content");
   host.innerHTML = "";
+
+  // 1. Three City Factions (`guild`, `watch`, `syndicate`)
+  const fac = shop.factions || { guild: 50, watch: 50, syndicate: 50 };
+  const facBox = document.createElement("div");
+  facBox.className = "grim-section-box";
+  facBox.innerHTML = `
+    <h4>🏛️ ${
+      locale === "ru"
+        ? "Влияние в трёх кругах города (бонусы при ≥70)"
+        : "City Factions Influence (perks active at ≥70)"
+    }</h4>
+    <div class="factions-row-grid">
+      <div class="faction-pill-card ${Number(fac.guild) >= 70 ? "perk-unlocked" : ""}">
+        <div><b>⚖️ ${locale === "ru" ? "Цех" : "Guild"}: ${fac.guild}</b></div>
+        <div style="color:var(--text-muted);margin-top:2px;">${
+          locale === "ru" ? "-3🪙 аренда, +1 прибор" : "-3🪙 rent, +1 apparatus"
+        }</div>
+      </div>
+      <div class="faction-pill-card ${Number(fac.watch) >= 70 ? "perk-unlocked" : ""}">
+        <div><b>🛡️ ${locale === "ru" ? "Дозор" : "Watch"}: ${fac.watch}</b></div>
+        <div style="color:var(--text-muted);margin-top:2px;">${
+          locale === "ru" ? "-8% 👁 утром, без конфиск." : "-8% 👁 dawn, no seizure"
+        }</div>
+      </div>
+      <div class="faction-pill-card ${Number(fac.syndicate) >= 70 ? "perk-unlocked" : ""}">
+        <div><b>🗡️ ${locale === "ru" ? "Тени" : "Syndicate"}: ${fac.syndicate}</b></div>
+        <div style="color:var(--text-muted);margin-top:2px;">${
+          locale === "ru" ? "+20% за twist, -2🪙 Seed" : "+20% twist pay, -2🪙 Seed"
+        }</div>
+      </div>
+    </div>
+  `;
+  host.appendChild(facBox);
+
+  // 2. Phantom Nemesis Dossier
+  const nem = shop.nemesisState || {};
+  if (nem.id) {
+    const clues = Number(nem.clues_found || 0);
+    const nemBox = document.createElement("div");
+    nemBox.className = "grim-section-box";
+    let statusBadge =
+      locale === "ru" ? `Улик собрано: ${clues}/3` : `Clues gathered: ${clues}/3`;
+    if (nem.unmasked) {
+      statusBadge = locale === "ru" ? "✓ ФАНТОМ СХВАЧЕН!" : "✓ PHANTOM UNMASKED!";
+    } else if (nem.colluded) {
+      statusBadge = locale === "ru" ? "🗡️ ТАЙНЫЙ СГОВОР" : "🗡️ DARK COLLUSION";
+    }
+    const clueLines = [1, 2, 3]
+      .map((idx) => {
+        if (clues >= idx) {
+          return `<div style="color:#fde68a;margin-top:3px;">✓ ${
+            nem[`clue_${idx}_${locale}`] || nem[`clue_${idx}_ru`]
+          }</div>`;
+        }
+        return `<div style="color:var(--text-muted);margin-top:3px;">🔒 ${
+          locale === "ru"
+            ? `Улика #${idx} скрыта (раскрой дело 🕵️ или отправь ночную слежку)`
+            : `Clue #${idx} locked (solve a 🕵️ case or run rooftop surveillance)`
+        }</div>`;
+      })
+      .join("");
+    nemBox.innerHTML = `
+      <div class="grim-rule-row">
+        <h4>🎭 ${locale === "ru" ? "Охота на Фантома (6–7 день)" : "Hunt for the Phantom (Day 6–7)"}</h4>
+        <span style="color:#f43f5e;font-weight:700;">${statusBadge}</span>
+      </div>
+      ${clueLines}
+    `;
+    host.appendChild(nemBox);
+  }
 
   const infoBox = document.createElement("div");
   infoBox.className = "grim-section-box";
@@ -1315,6 +1490,20 @@ function wireEvents() {
   document.getElementById("btn-open-forensic").addEventListener("click", handleToggleForensic);
   document.getElementById("btn-inline-forensic").addEventListener("click", handleToggleForensic);
 
+  document.getElementById("btn-app-concentrate").addEventListener("click", () => {
+    const res = shop.useApparatus("concentrate");
+    if (res.ok) {
+      playSfx("react");
+      showToast(
+        locale === "ru"
+          ? `🔥 Концентрат II! «${propName(res.boosted)}» усилено (+1 ⚡, +20% к оплате)!`
+          : `🔥 Potency II! "${propName(res.boosted)}" concentrated (+1 ⚡, +20% pay)!`
+      );
+      saveToStorage();
+      renderAll();
+    }
+  });
+
   document.getElementById("btn-app-distill").addEventListener("click", () => {
     const res = shop.useApparatus("distill");
     if (res.ok) {
@@ -1368,10 +1557,15 @@ function wireEvents() {
             ? " (+8 🪙 за точный порядок!)"
             : " (+8 🪙 exact order bonus!)"
           : "";
+        const clueNote = fres.nemesis_clue_unlocked
+          ? locale === "ru"
+            ? " · 🕸️ Новая улика Фантома!"
+            : " · 🕸️ New Phantom Clue!"
+          : "";
         showToast(
           locale === "ru"
-            ? `🕵️ ДЕЛО РАСКРЫТО! +${fres.pay} 🪙${exactTxt}, -${fres.suspicion_relief}% 👁 Дозора, +10 ★!`
-            : `🕵️ CASE SOLVED! +${fres.pay} 🪙${exactTxt}, -${fres.suspicion_relief}% 👁 Watch, +10 ★!`
+            ? `🕵️ ДЕЛО РАСКРЫТО! +${fres.pay} 🪙${exactTxt}, -${fres.suspicion_relief}% 👁 Дозора, +10 ★!${clueNote}`
+            : `🕵️ CASE SOLVED! +${fres.pay} 🪙${exactTxt}, -${fres.suspicion_relief}% 👁 Watch, +10 ★!${clueNote}`
         );
       } else if (fres.failed) {
         playSfx("boom");
@@ -1432,8 +1626,17 @@ function wireEvents() {
   });
 
   document.getElementById("btn-dump").addEventListener("click", () => {
-    shop.dumpPot();
-    playSfx("pour");
+    const dres = shop.dumpPot();
+    if (dres?.recycled_ingredient) {
+      playSfx("coin");
+      showToast(
+        locale === "ru"
+          ? `♻️ Отстойник шлака (3/3) дал реагент: «${ingName(dres.recycled_ingredient)}»!`
+          : `♻️ Slag Vat (3/3) crystallized 1 "${ingName(dres.recycled_ingredient)}"!`
+      );
+    } else {
+      playSfx("pour");
+    }
     saveToStorage();
     renderAll();
   });

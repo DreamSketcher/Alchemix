@@ -179,8 +179,11 @@ func _build_forensic_card(vbox: VBoxContainer, fc: Dictionary, locale: String) -
 func _build_visitor_card(vbox: VBoxContainer, vis: Dictionary, locale: String) -> void:
 	var sm: ShopManager = GameSession.shop_mgr
 	var v_card: PanelContainer = PanelContainer.new()
+	var v_border: Color = (
+		UITheme.COLOR_DANGER if bool(vis.get("is_nemesis", false)) else UITheme.COLOR_GOLD
+	)
 	v_card.add_theme_stylebox_override(
-		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, UITheme.COLOR_GOLD, 10, 10, 1)
+		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, v_border, 10, 10, 1)
 	)
 	var vv: VBoxContainer = VBoxContainer.new()
 	vv.add_theme_constant_override("separation", 5)
@@ -236,12 +239,30 @@ func _build_cauldron_card(vbox: VBoxContainer, locale: String) -> void:
 	var pflow: HFlowContainer = HFlowContainer.new()
 	pflow.add_theme_constant_override("h_separation", 5)
 	for pid in sm.pot_state.properties:
-		pflow.add_child(UITheme.make_badge(GameSession.loc.property_name(pid), UITheme.COLOR_ACCENT))
+		var is_p2: bool = int(sm.pot_potency.get(pid, 1)) >= 2
+		var p_txt: String = GameSession.loc.property_name(pid) + (" II" if is_p2 else "")
+		pflow.add_child(
+			UITheme.make_badge(p_txt, UITheme.COLOR_GOLD if is_p2 else UITheme.COLOR_ACCENT)
+		)
 	cv.add_child(pflow)
 
 	if not sm.forensic_mode:
 		var app_row: HBoxContainer = HBoxContainer.new()
 		app_row.add_theme_constant_override("separation", 6)
+		var conc_btn: Button = Button.new()
+		conc_btn.text = GameSession.loc.t("btn_concentrate", {"n": sm.apparatus_left})
+		conc_btn.disabled = (
+			sm.apparatus_left <= 0
+			or sm.pot_ingredients.is_empty()
+			or sm.pot_instability + 1 >= sm.get_explosion_threshold()
+		)
+		UITheme.apply_button_style(conc_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_GOLD, 30)
+		conc_btn.pressed.connect(func() -> void:
+			sm.use_apparatus("concentrate")
+			GameSession.save_current_game()
+			refresh_screen()
+		)
+		app_row.add_child(conc_btn)
 		var dist_btn: Button = Button.new()
 		dist_btn.text = GameSession.loc.t("btn_distill", {"n": sm.apparatus_left})
 		dist_btn.disabled = sm.apparatus_left <= 0 or sm.pot_state.properties.size() <= 1
@@ -296,11 +317,18 @@ func _build_cauldron_card(vbox: VBoxContainer, locale: String) -> void:
 	act_row.add_child(serve_btn)
 
 	var dump_btn: Button = Button.new()
-	dump_btn.text = GameSession.loc.t("btn_dump")
+	dump_btn.text = (
+		GameSession.loc.t("btn_dump")
+		if sm.forensic_mode
+		else "%s · ♻️%d/3" % [GameSession.loc.t("btn_dump"), sm.slag_vat]
+	)
 	dump_btn.disabled = sm.pot_ingredients.is_empty()
 	UITheme.apply_button_style(dump_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_BORDER, 38)
 	dump_btn.pressed.connect(func() -> void:
-		sm.dump_pot()
+		var dres: Dictionary = sm.dump_pot()
+		var rec_ing: String = str(dres.get("recycled_ingredient", ""))
+		if not rec_ing.is_empty():
+			_status_banner = "♻️ +1 %s" % GameSession.loc.ingredient_name(rec_ing)
 		GameSession.save_current_game()
 		refresh_screen()
 	)
@@ -426,6 +454,33 @@ func _build_night_gazette_and_market(vbox: VBoxContainer) -> void:
 
 func _build_night_upgrades_and_stock(vbox: VBoxContainer, locale: String) -> void:
 	var sm: ShopManager = GameSession.shop_mgr
+	var exp_title: String = (
+		"🌙 Ночные вылазки подмастерья" if locale == "ru" else "🌙 Apprentice Night Expeditions"
+	)
+	vbox.add_child(UITheme.make_section_title(exp_title, 16, UITheme.COLOR_GOLD))
+	var exp_row: HBoxContainer = HBoxContainer.new()
+	exp_row.add_theme_constant_override("separation", 6)
+	var exp_defs: Array = [
+		{"id": "exp_marsh", "cost": 6, "ru": "🌿 Болота (6🪙)", "en": "🌿 Marsh (6🪙)"},
+		{"id": "exp_mine", "cost": 9, "ru": "⛏️ Штольни (9🪙)", "en": "⛏️ Mine (9🪙)"},
+		{"id": "exp_tail", "cost": 10, "ru": "🕵️ Слежка (10🪙)", "en": "🕵️ Tail (10🪙)"},
+	]
+	for ex in exp_defs:
+		var eid: String = str(ex["id"])
+		var ecost: int = int(ex["cost"])
+		var eb: Button = Button.new()
+		eb.text = "✓" if sm.expedition_done else str(ex[locale])
+		eb.disabled = sm.expedition_done or sm.gold < ecost
+		eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		UITheme.apply_button_style(eb, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_GOLD, 34)
+		eb.pressed.connect(func() -> void:
+			sm.perform_night_action(eid)
+			GameSession.save_current_game()
+			GameSession.shop_updated.emit()
+		)
+		exp_row.add_child(eb)
+	vbox.add_child(exp_row)
+
 	vbox.add_child(UITheme.make_section_title(GameSession.loc.t("upgrades_title"), 16, UITheme.COLOR_PURPLE))
 	var upgs: Array = GameSession.catalogs.get("balance", {}).get("shop", {}).get("upgrades", [])
 	for u in upgs:
@@ -487,6 +542,22 @@ func _build_bounties_panel(vbox: VBoxContainer) -> void:
 	)
 	var gv: VBoxContainer = VBoxContainer.new()
 	gv.add_theme_constant_override("separation", 4)
+	var fac_line: String = "⚖️ %d · 🛡️ %d · 🗡️ %d" % [
+		int(sm.factions.get("guild", 50)),
+		int(sm.factions.get("watch", 50)),
+		int(sm.factions.get("syndicate", 50)),
+	]
+	gv.add_child(UITheme.make_badge(fac_line, UITheme.COLOR_GOLD))
+	var nem: Dictionary = sm.nemesis_state
+	if not nem.is_empty():
+		var clues: int = int(nem.get("clues_found", 0))
+		gv.add_child(
+			UITheme.make_body_label("🎭 Улики Фантома: %d/3" % clues, 13, UITheme.COLOR_ACCENT)
+		)
+		for idx in [1, 2, 3]:
+			if clues >= idx:
+				var c_txt: String = str(nem.get("clue_%d_%s" % [idx, locale], ""))
+				gv.add_child(UITheme.make_body_label("✓ " + c_txt, 12, UITheme.COLOR_TEXT))
 	for b in sm.daily_bounties:
 		var mark: String = "✓ " if bool(b.get("completed", false)) else "⚗️ "
 		var line: String = "%s%s (+%d 🪙)" % [
@@ -526,7 +597,10 @@ func _build_ending_card(vbox: VBoxContainer, phase: String) -> void:
 
 	var tkey: String = "victory_title"
 	var dkey: String = "victory_desc"
-	if phase == "defeat_arrest":
+	if phase == "victory_detective":
+		tkey = "victory_detective_title"
+		dkey = "victory_detective_desc"
+	elif phase == "defeat_arrest":
 		tkey = "defeat_arrest_title"
 		dkey = "defeat_arrest_desc"
 	elif phase == "defeat_debt":
@@ -539,7 +613,7 @@ func _build_ending_card(vbox: VBoxContainer, phase: String) -> void:
 	cv.add_child(UITheme.make_section_title(GameSession.loc.t(tkey), 20, UITheme.COLOR_GOLD))
 	cv.add_child(UITheme.make_body_label(GameSession.loc.t(dkey), 15, UITheme.COLOR_TEXT))
 
-	if phase == "victory":
+	if phase == "victory" or phase == "victory_detective":
 		var end_btn: Button = Button.new()
 		end_btn.text = GameSession.loc.t("btn_endless")
 		UITheme.apply_button_style(end_btn, Color("#1d4ed8"), UITheme.COLOR_ACCENT, 42)

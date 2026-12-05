@@ -1351,3 +1351,62 @@ summary {
   cursor: not-allowed;
 }
 
+.app-mini-potency {
+  border-color: rgba(245, 158, 11, 0.65);
+  background: rgba(69, 26, 3, 0.8);
+  color: #fde68a;
+}
+
+.prop-chip.potency-2 {
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.55);
+  background: linear-gradient(135deg, rgba(69, 26, 3, 0.95), rgba(30, 22, 16, 0.95));
+}
+
+.potency-roman {
+  font-size: 0.65rem;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #f59e0b;
+  color: #1c1208;
+  font-weight: 800;
+}
+
+.shutter-card.nemesis-active-card {
+  border-color: #f43f5e;
+  box-shadow: 0 0 18px rgba(244, 63, 94, 0.28);
+  background: linear-gradient(180deg, rgba(48, 12, 26, 0.95), rgba(22, 12, 18, 0.96));
+}
+
+.factions-row-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.faction-pill-card {
+  padding: 6px 7px;
+  border-radius: 7px;
+  background: rgba(15, 11, 9, 0.72);
+  border: 1px solid rgba(212, 164, 69, 0.25);
+  font-size: 0.72rem;
+}
+
+.faction-pill-card.perk-unlocked {
+  border-color: #4ade80;
+  background: rgba(20, 83, 45, 0.32);
+}
+
+.expeditions-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+@media (min-width: 720px) {
+  .expeditions-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+

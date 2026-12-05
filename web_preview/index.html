@@ -38,7 +38,7 @@
           <button id="btn-open-forensic" class="hud-btn hud-btn-forensic" type="button" title="Алхимическое расследование места инцидента">
             🕵️<span id="forensic-status-pill">!</span>
           </button>
-          <button id="btn-open-bounties" class="hud-btn hud-btn-accent" type="button" title="Экспериментальные задания Гильдии">
+          <button id="btn-open-bounties" class="hud-btn hud-btn-accent" type="button" title="Досье лавки: Контракты Гильдии · Фракции · Охота на Фантома">
             ⚗️<span id="bounties-count-pill">2</span>
           </button>
           <button id="btn-open-grimoire" class="hud-btn" type="button" title="Гримуар рецептов и тайны Seed">
@@ -101,6 +101,9 @@
                 <p id="pot-step-trail" class="step-trail">Пусто — нажми на склянку</p>
               </div>
               <div class="cauldron-tools-right">
+                <button id="btn-app-concentrate" class="app-mini-btn app-mini-potency" type="button" title="Сгустить основное свойство до Концентрата II (+1 ⚡ нагрева, +20% к оплате!)">
+                  🔥II
+                </button>
                 <button id="btn-app-distill" class="app-mini-btn" type="button" title="Выпарить лишнюю базовую примесь (Влага, Жар, Стужа, Масло, Спирт, Металл, Кристалл) без добавления шага">
                   💧1
                 </button>
@@ -198,10 +201,18 @@
         <section class="peddler-market">
           <div class="peddler-header">
             <div>
+              <h3 id="expeditions-title" class="section-heading">🌙 Ночные вылазки подмастерья</h3>
+              <p id="expeditions-sub" class="step-trail">Одна вылазка за ночь — реагенты или слежка за Фантомом</p>
+            </div>
+            <span id="market-gold-badge" class="market-gold">🪙 35</span>
+          </div>
+          <div id="expeditions-grid" class="expeditions-grid"></div>
+
+          <div class="peddler-header" style="margin-top:6px;">
+            <div>
               <h3 id="upgrades-title" class="section-heading">Оборудование мастерской</h3>
               <p id="upgrades-sub" class="step-trail">Постоянные улучшения на весь забег</p>
             </div>
-            <span id="market-gold-badge" class="market-gold">🪙 35</span>
           </div>
           <div id="upgrades-grid" class="upgrades-grid"></div>
 
