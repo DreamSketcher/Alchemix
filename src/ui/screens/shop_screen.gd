@@ -7,6 +7,9 @@ var _show_grimoire: bool = false
 var _show_bounties: bool = false
 var _active_class_id: String = "bases"
 var _status_banner: String = ""
+var _fx_layer: Control = null
+var _soft_glow: ImageTexture = null
+var _breathe_tween: Tween = null
 
 
 func _ready() -> void:
@@ -19,11 +22,17 @@ func _ready() -> void:
 			)
 	GameSession.shop_updated.connect(refresh_screen)
 	GameSession.settings_updated.connect(func(_s: Dictionary) -> void: refresh_screen())
+	_init_fx_layer()
 	refresh_screen()
 
 
 func refresh_screen() -> void:
+	if _breathe_tween != null and is_instance_valid(_breathe_tween):
+		_breathe_tween.kill()
+		_breathe_tween = null
 	for child in get_children():
+		if child.name == "FxLayer":
+			continue
 		child.queue_free()
 
 	var scroll: ScrollContainer = ScrollContainer.new()
@@ -343,6 +352,10 @@ func _build_cauldron_card(vbox: VBoxContainer, locale: String) -> void:
 
 	cv.add_child(act_row)
 	c_card.add_child(cv)
+	var breathe := create_tween().set_loops()
+	breathe.tween_property(c_card, "self_modulate", Color(1.06, 0.97, 0.9, 1.0), 1.9)
+	breathe.tween_property(c_card, "self_modulate", Color(1.0, 1.0, 1.0, 1.0), 1.9)
+	_breathe_tween = breathe
 	vbox.add_child(c_card)
 
 
@@ -377,8 +390,10 @@ func _build_bottle_shelf(vbox: VBoxContainer, vis: Dictionary) -> void:
 	var cls_flow: HFlowContainer = HFlowContainer.new()
 	cls_flow.add_theme_constant_override("h_separation", 6)
 	cls_flow.add_theme_constant_override("v_separation", 6)
+	var cls_idx := 0
 	for cls_def in classes_list:
-		cls_flow.add_child(_make_class_square_tile(cls_def, by_class.get(str(cls_def.get("id", "")), []), sm))
+		cls_flow.add_child(_make_class_square_tile(cls_def, by_class.get(str(cls_def.get("id", "")), []), sm, cls_idx * 0.05))
+		cls_idx += 1
 	vbox.add_child(cls_flow)
 
 	for cls_def in classes_list:
@@ -399,12 +414,14 @@ func _build_bottle_shelf(vbox: VBoxContainer, vis: Dictionary) -> void:
 		var ing_flow: HFlowContainer = HFlowContainer.new()
 		ing_flow.add_theme_constant_override("h_separation", 6)
 		ing_flow.add_theme_constant_override("v_separation", 6)
+		var ing_idx := 0
 		for ing in items:
-			ing_flow.add_child(_make_ingredient_square_tile(ing, cls_def, cls_col, banned, sm))
+			ing_flow.add_child(_make_ingredient_square_tile(ing, cls_def, cls_col, banned, sm, ing_idx * 0.04))
+			ing_idx += 1
 		vbox.add_child(ing_flow)
 
 
-func _make_class_square_tile(cls_def: Dictionary, cls_items: Array, sm: ShopManager) -> Button:
+func _make_class_square_tile(cls_def: Dictionary, cls_items: Array, sm: ShopManager, delay := 0.0) -> Button:
 	var cid: String = str(cls_def.get("id", ""))
 	var cls_col: Color = Color.from_string(str(cls_def.get("color", "#d4a445")), UITheme.COLOR_GOLD)
 	var is_active: bool = _active_class_id == cid
@@ -438,11 +455,18 @@ func _make_class_square_tile(cls_def: Dictionary, cls_items: Array, sm: ShopMana
 		_active_class_id = "all" if _active_class_id == cid else cid
 		refresh_screen()
 	)
+	btn.pivot_offset = Vector2(39, 39)
+	btn.modulate = Color(1, 1, 1, 0)
+	btn.mouse_entered.connect(func() -> void: _tween_hover(btn, true))
+	btn.mouse_exited.connect(func() -> void: _tween_hover(btn, false))
+	var tw := create_tween()
+	tw.tween_property(btn, "modulate:a", 1.0, 0.3).set_delay(delay)
+	tw.parallel().tween_property(btn, "scale", Vector2.ONE, 0.3).from(Vector2(0.82, 0.82)).set_delay(delay)
 	return btn
 
 
 func _make_ingredient_square_tile(
-	ing: Dictionary, cls_def: Dictionary, cls_col: Color, banned: Array, sm: ShopManager
+	ing: Dictionary, cls_def: Dictionary, cls_col: Color, banned: Array, sm: ShopManager, delay := 0.0
 ) -> PanelContainer:
 	var iid: String = str(ing.get("id", ""))
 	var qty: int = int(sm.stock_by_id.get(iid, 0))
@@ -492,6 +516,13 @@ func _make_ingredient_square_tile(
 		cv.add_child(test_btn)
 
 	cell.add_child(cv)
+	cell.pivot_offset = Vector2(54, 54)
+	cell.modulate = Color(1, 1, 1, 0)
+	cell.mouse_entered.connect(func() -> void: _tween_hover(cell, true))
+	cell.mouse_exited.connect(func() -> void: _tween_hover(cell, false))
+	var tw2 := create_tween()
+	tw2.tween_property(cell, "modulate:a", 1.0, 0.3).set_delay(delay)
+	tw2.parallel().tween_property(cell, "scale", Vector2.ONE, 0.3).from(Vector2(0.82, 0.82)).set_delay(delay)
 	return cell
 
 
@@ -746,6 +777,10 @@ func _on_pour_pressed(iid: String) -> void:
 		_status_banner = ""
 	GameSession.save_current_game()
 	GameSession.shop_updated.emit()
+	var pcol := Color(1.0, 0.8, 0.3, 1.0)
+	if bool(res.get("exploded", false)):
+		pcol = Color(1.0, 0.35, 0.3, 1.0)
+	_flash_screen(pcol)
 
 
 func _on_serve_pressed() -> void:
@@ -785,3 +820,81 @@ func _on_refuse_pressed() -> void:
 	_status_banner = str(r.get("reply_" + locale, r.get("reply_ru", "")))
 	GameSession.save_current_game()
 	GameSession.shop_updated.emit()
+
+
+# ---------------------------------------------------------------------------
+# Alpha visual FX (Godot 4.3+ native): ambient embers + dust, entrance motion,
+# hover lift, cauldron "breathing" and a warm pour-flash behind the UI.
+# ---------------------------------------------------------------------------
+
+
+func _init_fx_layer() -> void:
+	if _soft_glow == null:
+		_soft_glow = _make_soft_glow_texture()
+	_fx_layer = Control.new()
+	_fx_layer.name = "FxLayer"
+	_fx_layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_fx_layer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_fx_layer)
+	_fx_layer.add_child(_spawn_particles(true))
+	_fx_layer.add_child(_spawn_particles(false))
+
+
+func _make_soft_glow_texture() -> ImageTexture:
+	var sz := 64
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
+	for y in range(sz):
+		for x in range(sz):
+			var d := Vector2(x - sz / 2, y - sz / 2).length() / (sz / 2.0)
+			var a := clamp(1.0 - d, 0.0, 1.0)
+			a = a * a
+			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
+	var tex := ImageTexture.new()
+	tex.create_from_image(img)
+	return tex
+
+
+func _spawn_particles(p_warm: bool) -> GPUParticles2D:
+	var p := GPUParticles2D.new()
+	p.texture = _soft_glow
+	p.amount = 46 if p_warm else 64
+	p.lifetime = 6.0
+	p.emitting = true
+	p.z_index = -1
+	var mat := ParticleProcessMaterial.new()
+	mat.direction = Vector3(0.0, -1.0, 0.0)
+	mat.spread = 42.0
+	mat.initial_velocity_min = (14.0 if p_warm else 6.0)
+	mat.initial_velocity_max = (42.0 if p_warm else 16.0)
+	mat.gravity = Vector3(0.0, -9.0 if p_warm else -3.0, 0.0)
+	mat.scale_min = (0.12 if p_warm else 0.05)
+	mat.scale_max = (0.42 if p_warm else 0.18)
+	mat.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	mat.emission_box_extents = Vector3(size.x * 0.5 if size.x > 0.0 else 480.0, 6.0, 1.0)
+	var grad := Gradient.new()
+	if p_warm:
+		grad.add_point(0.0, Color(1.0, 0.78, 0.32, 0.0))
+		grad.add_point(0.22, Color(1.0, 0.7, 0.24, 0.85))
+		grad.add_point(1.0, Color(1.0, 0.45, 0.12, 0.0))
+	else:
+		grad.add_point(0.0, Color(1.0, 0.95, 0.82, 0.0))
+		grad.add_point(0.32, Color(1.0, 0.95, 0.82, 0.5))
+		grad.add_point(1.0, Color(1.0, 0.95, 0.82, 0.0))
+	mat.color_ramp = grad
+	p.process_material = mat
+	var h := size.y if size.y > 0.0 else 720.0
+	p.position = Vector2(size.x * 0.5 if size.x > 0.0 else 400.0, h)
+	return p
+
+
+func _tween_hover(nd: Control, on: bool) -> void:
+	var tw := create_tween()
+	tw.tween_property(nd, "scale", (Vector2(1.06, 1.06) if on else Vector2.ONE), 0.14)
+
+
+func _flash_screen(col: Color) -> void:
+	if _fx_layer == null:
+		return
+	_fx_layer.modulate = col
+	var tw := create_tween()
+	tw.tween_property(_fx_layer, "modulate", Color(1.0, 1.0, 1.0, 1.0), 0.45)
