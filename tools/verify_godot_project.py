@@ -149,6 +149,23 @@ def main() -> int:
         diff = set(ru.keys()) ^ set(en.keys())
         errors.append(f"RU/EN i18n key mismatch: {diff}")
 
+    grammar = json.loads((ROOT / "data" / "quest_grammar.json").read_text(encoding="utf-8"))
+    prop_ids = {p["id"] for p in props}
+    q_space = (
+        len(grammar.get("personas", []))
+        * len(grammar.get("districts", []))
+        * len(grammar.get("scenarios", []))
+        * 6
+    )
+    if q_space < 1000:
+        errors.append(f"Expected >= 1000 combinatorial quests in quest_grammar.json, got {q_space}")
+    if len(grammar.get("forensic_scenes", [])) < 6:
+        errors.append("Expected >= 6 forensic incident scene templates")
+    for sc in grammar.get("scenarios", []):
+        for p in sc.get("wanted", []) + sc.get("taboo", []) + sc.get("twist_req", []):
+            if p not in prop_ids:
+                errors.append(f"Scenario {sc.get('id')} references unknown property '{p}'")
+
     # 5. Verify Android export preset is offline-first (no internet permission)
     presets_txt = (ROOT / "export_presets.cfg").read_text(encoding="utf-8")
     if "permissions/internet=false" not in presets_txt:
@@ -166,7 +183,7 @@ def main() -> int:
 
     print(
         f"[OK] Verified {len(gd_files)} GDScript 2.0 files ({len(core_files)} pure Core modules), "
-        f"{len(scenes)} .tscn scenes, {len(visitors)} multi-outcome visitors, and 8 JSON catalogs."
+        f"{len(scenes)} .tscn scenes, {len(visitors)} story visitors + {q_space} procedural quest variations, and 9 JSON catalogs."
     )
     print(f"[OK] Core purity, gdlint & res:// integrity passed. Reference digest('seed=48291') = {sample_digest}")
     return 0

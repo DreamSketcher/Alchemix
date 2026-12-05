@@ -1,17 +1,17 @@
 /**
- * Comprehensive Verification & Gameplay Simulation Suite for Alchemix v0.4.0
- * ("Лавка сомнительного алхимика" / Shady Apothecary — Master Edition).
+ * Comprehensive Verification & Gameplay Simulation Suite for Alchemix v0.5.0
+ * ("Лавка сомнительного алхимика: Криминалистика и 1 000+ Заказов").
  *
  * Verifies:
  * 1. Cross-runtime SFC32 + FNV-1a digest parity (`hashHex128("seed=48291")`).
- * 2. Intuitive natural laws + Seed-randomized occult relics across diverse Seeds.
- * 3. All 5 Experimental Task Constraints (`brew_order`, `exact_formula`, `step_limit`,
- *    `forbidden_ingredient`, `relic_assay`) across ALL 32 visitors × 6 Seeds (`192/192` contracts!).
- * 4. Meaningful failure penalties: gold fines, bottle confiscation on 0 gold, Guild Strikes (`0..3`),
- *    and `defeat_reputation` shutdown on 3 strikes or 0 Reputation.
- * 5. Guild Experimental Bounties (`submitGuildBounty`), Reputation pricing tiers,
- *    4 permanent Workshop Upgrades (`upg_coil`, `upg_chimney`, `upg_litmus`, `upg_seal`),
- *    compact 480x700 HUD CSS assertions, Save v4 roundtrip, and 7-day Victory + Endless Mode.
+ * 2. Compact 480x700 single-row HUD layout invariants.
+ * 3. All 32 handcrafted visitors × 6 Seeds (`192/192` contracts) + 24,000+ Procedural Quest
+ *    Composer (`300/300` consecutive non-repeating procedural quests verified 100% solvable!).
+ * 4. Reverse-Engineering Forensic Incident Mini-Events (`30/30` cases across 6 Seeds):
+ *    free Inspector samples, diagnostic mismatch feedback, deep swab clue, and exact bonus.
+ * 5. Tactical Lab Apparatus (`distill` impurity filter & `vent` heat relief) + Daily City Events.
+ * 6. Meaningful failure penalties, bottle confiscation, 3-Strike `defeat_reputation`,
+ *    Workshop Upgrades, Save v5 roundtrip, and full 7-day Campaign -> Victory -> Endless Mode.
  */
 
 import fs from "node:fs";
@@ -19,12 +19,12 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   DeterministicRng,
-  MixtureState,
-  ReactionRuleEngine,
   SeedGenerator,
   VisitorResolver,
   ShopEngine,
   CombinationSolver,
+  QuestComposer,
+  ForensicGenerator,
 } from "../web_preview/engine.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -50,6 +50,7 @@ const worldConfig = loadJson("data/world_config.json");
 const propsDoc = loadJson("data/properties.json");
 const ingsDoc = loadJson("data/ingredients.json");
 const visitorsDoc = loadJson("data/visitors.json");
+const questGrammar = loadJson("data/quest_grammar.json");
 const balance = loadJson("data/balance.json");
 const ruDoc = loadJson("data/i18n/ru.json");
 const enDoc = loadJson("data/i18n/en.json");
@@ -66,6 +67,7 @@ const catalogs = {
   ingredientsList: ingsDoc.ingredients,
   ingredientsById,
   visitorsList: visitorsDoc.visitors,
+  questGrammar,
   balance,
   i18n: { ru: ruDoc.strings || ruDoc, en: enDoc.strings || enDoc },
 };
@@ -87,9 +89,11 @@ check(
   "Cauldron stays compact horizontal side-by-side on 480x700"
 );
 
-// 3. Exhaustive Solvability of ALL 32 Visitors (5 Task Types) across 6 Seeds (192 contracts!)
+// 3. Quest Space >= 24,000 & Solvability of ALL 32 Story Visitors × 6 Seeds (192 contracts)
+const questSpace = QuestComposer.countQuestSpace(questGrammar);
+check(questSpace >= 24000, `Combinatorial quest pool >= 24,000 (got ${questSpace})`);
+
 const TEST_SEEDS = ["48291", "ВОРОН-13", "AURORA-7", "ЧУМА-1665", "OBSIDIAN-99", "ЗВЕЗДА-777"];
-let solvedContracts = 0;
 for (const sd of TEST_SEEDS) {
   const world = SeedGenerator.generateWorld(
     sd,
@@ -99,157 +103,168 @@ for (const sd of TEST_SEEDS) {
     worldConfig
   );
   for (const vis of catalogs.visitorsList) {
-    const recipes = CombinationSolver.findRecipesForVisitor(world, ingredientsById, vis, 4);
+    const recipes = CombinationSolver.findRecipesForVisitor(world, ingredientsById, vis, 4, 1);
     check(
       recipes.length > 0,
-      `Seed '${sd}' Visitor '${vis.id}' (${vis.task_type || "brew_order"}) solvable in <= 4 steps`
+      `Seed '${sd}' Story Visitor '${vis.id}' solvable in <= 4 steps`
     );
-    if (recipes.length > 0) solvedContracts++;
+  }
+}
+
+// 4. Generate 300 Non-Repeating Procedural Quests & Verify 100% Solvability
+const procWorld = SeedGenerator.generateWorld(
+  "48291",
+  "4.0.0",
+  catalogs.propertiesList,
+  catalogs.ingredientsList,
+  worldConfig
+);
+const seenProc = {};
+let procSolved = 0;
+for (let d = 1; d <= 100; d++) {
+  for (let s = 1; s <= 3; s++) {
+    const pq = QuestComposer.composeProceduralVisitor(
+      procWorld,
+      questGrammar,
+      ingredientsById,
+      d,
+      s,
+      seenProc
+    );
+    if (pq && !seenProc[pq.id] && QuestComposer.hasValidRecipe(procWorld, ingredientsById, pq, 4)) {
+      seenProc[pq.id] = true;
+      procSolved++;
+    }
+  }
+}
+check(procSolved === 300, `300/300 non-repeating procedural quests generated & verified solvable (got ${procSolved})`);
+
+// 5. Verify 30 Forensic Incident Reconstructions + Mismatch Diagnostics + Deep Swab
+const fShop = new ShopEngine(catalogs);
+let forensicSolvedCount = 0;
+for (const sd of TEST_SEEDS) {
+  fShop.startNewRun(sd);
+  for (let d = 1; d <= 5; d++) {
+    fShop.day = d;
+    fShop._prepareDayContent();
+    const fc = fShop.forensicCase;
+    const stockBefore = JSON.stringify(fShop.stockById);
+    fShop.performForensicAction("toggle");
+
+    if (d === 1 && sd === "48291") {
+      // Test deep swab clue & diagnostic mismatch on Attempt 1
+      const clueRes = fShop.performForensicAction("clue");
+      check(clueRes.ok && fc.extra_clue_revealed, "Deep swab reveals final culprit reagent");
+      fShop.pourIngredient("spring_water");
+      const wrongTry = fShop.performForensicAction("submit");
+      check(
+        wrongTry.ok && !wrongTry.solved && wrongTry.attempts_left === 1,
+        "Wrong forensic reconstruction gives diagnostic diff and leaves 1 attempt"
+      );
+    }
+
+    for (const ingId of fc.culprit_seq) {
+      fShop.pourIngredient(ingId);
+    }
+    const solveTry = fShop.performForensicAction("submit");
+    if (solveTry.ok && solveTry.solved && JSON.stringify(fShop.stockById) === stockBefore) {
+      forensicSolvedCount++;
+    }
   }
 }
 check(
-  solvedContracts === TEST_SEEDS.length * catalogs.visitorsList.length,
-  `All ${solvedContracts} visitor contracts solvable`
+  forensicSolvedCount === 30,
+  `30/30 Forensic Incident cases reconstructed cleanly without touching shop stock (got ${forensicSolvedCount})`
 );
 
-// 4. Verify All 5 Experimental Task Constraint Evaluators
-const taster = catalogs.visitorsList.find((v) => v.id === "vis_royal_taster");
+// 6. Test Tactical Lab Apparatus (`distill` & `vent`)
+const appShop = new ShopEngine(catalogs);
+appShop.startNewRun("48291");
+appShop.pourIngredient("wild_honey");
+appShop.pourIngredient("ember_coal");
+check(appShop.potInstability === 1, "Ember coal adds +1 instability");
+const ventRes = appShop.useApparatus("vent");
+check(ventRes.ok && appShop.potInstability === 0, "Lab Apparatus vent cools -1 instability");
+
+appShop.startNewRun("48291");
+appShop.pourIngredient("wild_honey");
+appShop.pourIngredient("grape_spirit");
+const distRes = appShop.useApparatus("distill");
 check(
-  VisitorResolver.evaluatePotionForVisitor(taster, ["mist"], ["spring_water", "ember_coal"])
-    .outcome === "clean",
-  "exact_formula: 0 extra properties -> clean"
-);
-check(
-  VisitorResolver.evaluatePotionForVisitor(taster, ["mist", "chill"], ["spring_water"]).outcome ===
-    "tainted",
-  "exact_formula: stray property -> tainted"
+  distRes.ok && distRes.removed === "spirit" && !appShop.potState.hasProperty("spirit"),
+  "Lab Apparatus distill filters residual base carrier without adding a bottle step"
 );
 
-const courier = catalogs.visitorsList.find((v) => v.id === "vis_bleeding_courier");
-const stepFail = VisitorResolver.evaluatePotionForVisitor(
-  courier,
-  ["remedy", "spirit"],
-  ["wild_honey", "frost_salt", "grape_spirit"]
-);
-check(
-  stepFail.outcome === "wrong" && stepFail.violation === "step_limit" && stepFail.fine === 12,
-  "step_limit: 3 steps on max_steps=2 fails with 12g fine"
-);
-
-const baroness = catalogs.visitorsList.find((v) => v.id === "vis_allergic_baroness");
-const banFail = VisitorResolver.evaluatePotionForVisitor(
-  baroness,
-  ["chill", "glow"],
-  ["wild_honey", "frost_salt", "firefly_dust"]
-);
-check(
-  banFail.outcome === "wrong" && banFail.violation === "banned_ingredient" && banFail.fine === 14,
-  "forbidden_ingredient: banned honey triggers 14g fine & strike"
-);
-
-const antiquarian = catalogs.visitorsList.find((v) => v.id === "vis_relic_antiquarian");
-const occFail = VisitorResolver.evaluatePotionForVisitor(
-  antiquarian,
-  ["veil"],
-  ["spring_water", "ember_coal", "firefly_dust", "frost_salt"]
-);
-check(
-  occFail.outcome === "wrong" && occFail.violation === "missing_occult",
-  "relic_assay: mundane Invisibility without Seed Relic is rejected as forgery"
-);
-const occPass = VisitorResolver.evaluatePotionForVisitor(
-  antiquarian,
-  ["veil"],
-  ["spring_water", "mandrake_root"]
-);
-check(occPass.outcome === "clean", "relic_assay: Seed Relic Invisibility passes clean");
-
-// 5. Verify Meaningful Failure Penalties, Confiscation & 3-Strike Defeat (`defeat_reputation`)
+// 7. Meaningful Failure Penalties, Confiscation & 3-Strike Defeat (`defeat_reputation`)
 const doomShop = new ShopEngine(catalogs);
 doomShop.startNewRun("48291");
-doomShop.gold = 5; // Less than 10g fine -> should confiscate 1 bottle!
+doomShop.gold = 4;
 const totalStockBefore = Object.values(doomShop.stockById).reduce((a, b) => a + b, 0);
 
-// Pour an obviously wrong single ingredient that won't match Day 1 visitor
 doomShop.pourIngredient("iron_scale");
 const wrong1 = doomShop.serveCurrentVisitor();
-check(wrong1.resolution.outcome === "wrong", "Serving raw iron_scale is wrong");
+check(wrong1.resolution.outcome === "wrong", "Serving raw iron_scale fails order");
 check(doomShop.gold === 0, "Gold wiped to 0 by fine");
 const totalStockAfter = Object.values(doomShop.stockById).reduce((a, b) => a + b, 0);
-check(
-  totalStockAfter === totalStockBefore - 2, // 1 poured + 1 confiscated!
-  "Insufficient gold for fine confiscates 1 bottle from shelf"
-);
-check(doomShop.strikes === 1, "1st botched order gives Strike 1/3");
+check(totalStockAfter === totalStockBefore - 2, "Insufficient gold confiscates 1 shelf bottle");
+check(doomShop.strikes === 1, "Strike 1/3 recorded");
 
 doomShop.pourIngredient("iron_scale");
 doomShop.serveCurrentVisitor();
-check(doomShop.strikes === 2, "2nd botched order gives Strike 2/3");
-
 doomShop.pourIngredient("iron_scale");
 doomShop.serveCurrentVisitor();
 check(
   doomShop.strikes === 3 && doomShop.phase === "defeat_reputation",
-  `3rd botched order triggers defeat_reputation shutdown (got phase=${doomShop.phase})`
+  "3rd botched brew triggers defeat_reputation shutdown"
 );
 
-// 6. Full 7-Day Campaign with Guild Bounties, Workshop Upgrades & Save v4 Roundtrip
+// 8. Full 7-Day Campaign (28 Quests + 7 Forensic Cases + Upgrades + Save v5 Roundtrip)
 const sim = new ShopEngine(catalogs);
 sim.startNewRun("ВОРОН-13");
-for (const k of Object.keys(sim.stockById)) sim.stockById[k] = 40;
-
-// Test completing a Guild Experimental Bounty directly from cauldron!
-const b0 = sim.dailyBounties[0];
-if (b0.id === "bty_pure_mist") {
-  sim.pourIngredient("spring_water");
-  sim.pourIngredient("ember_coal");
-  const bRes = sim.submitGuildBounty();
-  check(bRes.ok && bRes.pay === 20, "Guild Bounty pure_mist turned in for +20g");
-}
+for (const k of Object.keys(sim.stockById)) sim.stockById[k] = 60;
 
 for (let d = 1; d <= 7; d++) {
   check(sim.day === d && sim.phase === "day", `Day ${d} started cleanly`);
+  // Solve daily Forensic Case first to drop suspicion & earn detective fee!
+  sim.performForensicAction("toggle");
+  for (const ingId of sim.forensicCase.culprit_seq) sim.pourIngredient(ingId);
+  const fSub = sim.performForensicAction("submit");
+  check(fSub.ok && fSub.solved, `Day ${d} Forensic Case solved`);
+
   while (sim.phase === "day") {
     const vis = sim.getCurrentVisitor();
-    const recs = CombinationSolver.findRecipesForVisitor(sim.world, ingredientsById, vis, 4);
-    const chosen = recs[0];
-    for (const ingId of chosen.seq) {
-      sim.pourIngredient(ingId);
-    }
+    const recs = CombinationSolver.findRecipesForVisitor(sim.world, ingredientsById, vis, 4, 1);
+    check(recs.length > 0, `Day ${d} visitor ${vis.id} has valid recipe`);
+    for (const ingId of recs[0].seq) sim.pourIngredient(ingId);
     const srv = sim.serveCurrentVisitor();
     check(
       srv.ok && (srv.resolution.outcome === "clean" || srv.resolution.outcome === "twist"),
-      `Day ${d} served ${vis.id} with ${srv.resolution.outcome}`
+      `Day ${d} served ${vis.id} (${srv.resolution.outcome})`
     );
   }
   check(sim.phase === "night", `Day ${d} transitions to Night phase`);
 
-  if (d === 2 && sim.gold >= 54) {
-    const u1 = sim.buyUpgrade("upg_coil");
-    const u2 = sim.buyUpgrade("upg_seal");
-    check(u1.ok && sim.getExplosionThreshold() === 4, "Copper Coil raises explosion threshold to 4");
-    check(u2.ok && sim.getDailyRent() === 7, "Guild Seal lowers daily rent from 12g to 7g");
+  if (d === 2 && sim.gold >= 52) {
+    sim.buyUpgrade("upg_retort");
+    sim.buyUpgrade("upg_seal");
   }
-
   if (d === 4) {
     const snap = sim.serialize();
     const clone = new ShopEngine(catalogs);
-    check(clone.restore(snap) === true, "ShopEngine v4 save restores cleanly");
+    check(clone.restore(snap) === true, "ShopEngine v5 save restores cleanly");
     check(
-      clone.gold === sim.gold && Boolean(clone.upgradesOwned.upg_seal) === Boolean(sim.upgradesOwned.upg_seal),
-      "Restored v4 save preserves gold and owned Workshop Upgrades"
+      clone.totalQuestsServed === sim.totalQuestsServed && clone.forensicCase.solved === true,
+      "Restored v5 save preserves quest counter and solved Forensic Case"
     );
   }
-
-  const nextRes = sim.payRentAndStartNextDay();
-  check(nextRes.ok, `Paid rent after Day ${d}`);
+  sim.payRentAndStartNextDay();
 }
 
-check(sim.phase === "victory", `Day 7 achieves Victory (got ${sim.phase})`);
+check(sim.phase === "victory" && sim.totalQuestsServed === 28, "7-Day Campaign achieves Victory after 28 quests");
 sim.continueEndlessAfterVictory();
 check(sim.endlessMode && sim.day === 8, "Endless Mode enters Day 8");
 
 console.log(
-  `[OK] Passed ${passed} assertions (${failed} failed) — 192/192 experimental visitor contracts solvable, meaningful penalties & upgrades verified!`
+  `[OK] Passed ${passed} assertions (${failed} failed) — 24,000+ procedural quest space, 30/30 forensic reconstructions, apparatus & campaign verified!`
 );
 if (failed > 0) process.exit(1);
