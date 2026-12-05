@@ -35,6 +35,9 @@
         </div>
 
         <div class="hud-tools">
+          <button id="btn-open-forensic" class="hud-btn hud-btn-forensic" type="button" title="Алхимическое расследование места инцидента">
+            🕵️<span id="forensic-status-pill">!</span>
+          </button>
           <button id="btn-open-bounties" class="hud-btn hud-btn-accent" type="button" title="Экспериментальные задания Гильдии">
             ⚗️<span id="bounties-count-pill">2</span>
           </button>
@@ -54,6 +57,12 @@
       <main id="phase-day" class="workshop-grid">
         <!-- Left / Top Column: Visitor Window + Bubbling Cauldron -->
         <section class="stage-column">
+          <!-- Daily City World Event + Quick Forensic Case Strip -->
+          <div id="city-event-bar" class="city-event-bar">
+            <span id="city-event-text" class="city-event-text"></span>
+            <button id="btn-inline-forensic" class="forensic-pill-btn" type="button">🕵️ Дело</button>
+          </div>
+
           <!-- Last Visitor Departure Echo (compact dismissible bar) -->
           <div id="last-feedback-card" class="feedback-echo hidden"></div>
 
@@ -81,6 +90,7 @@
               <summary id="vis-hint-summary" class="deduction-summary">💡 Зацепка алхимика</summary>
               <p id="vis-hint" class="deduction-text"></p>
             </details>
+            <div id="forensic-dossier-extra" class="forensic-extra hidden"></div>
           </article>
 
           <!-- Live Copper Cauldron Workbench -->
@@ -90,8 +100,16 @@
                 <h3 id="cauldron-title" class="section-heading">Котёл на углях</h3>
                 <p id="pot-step-trail" class="step-trail">Пусто — нажми на склянку</p>
               </div>
-              <div class="instability-box" id="instability-box" title="При максимуме молний котёл взорвётся! Морозная соль охлаждает котёл.">
-                <span id="instability-pips" class="instab-pips">○ ○ ○</span>
+              <div class="cauldron-tools-right">
+                <button id="btn-app-distill" class="app-mini-btn" type="button" title="Выпарить лишнюю базовую примесь (Влага, Жар, Стужа, Масло, Спирт, Металл, Кристалл) без добавления шага">
+                  💧1
+                </button>
+                <button id="btn-app-vent" class="app-mini-btn" type="button" title="Сбросить -1 ⚡ нагрева котла">
+                  ❄️1
+                </button>
+                <div class="instability-box" id="instability-box" title="При максимуме молний котёл взорвётся! Морозная соль охлаждает котёл.">
+                  <span id="instability-pips" class="instab-pips">○ ○ ○</span>
+                </div>
               </div>
             </div>
 

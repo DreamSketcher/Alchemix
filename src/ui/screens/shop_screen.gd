@@ -68,8 +68,28 @@ func refresh_screen() -> void:
 
 func _build_quick_toolbar(vbox: VBoxContainer) -> void:
 	var sm: ShopManager = GameSession.shop_mgr
+	var locale: String = GameSession.loc.get_locale()
+	if not sm.city_event.is_empty():
+		var ce_txt: String = "%s %s: %s" % [
+			str(sm.city_event.get("icon", "🌍")),
+			str(sm.city_event.get("name_" + locale, sm.city_event.get("name_ru", ""))),
+			str(sm.city_event.get("desc_" + locale, sm.city_event.get("desc_ru", ""))),
+		]
+		vbox.add_child(UITheme.make_body_label(ce_txt, 12, UITheme.COLOR_GOLD))
+
 	var row: HBoxContainer = HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
+
+	if sm.phase == "day" and not sm.forensic_case.is_empty():
+		var f_btn: Button = Button.new()
+		f_btn.text = GameSession.loc.t("btn_forensic_toggle")
+		UITheme.apply_button_style(f_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 30)
+		f_btn.pressed.connect(func() -> void:
+			sm.perform_forensic_action("toggle")
+			GameSession.save_current_game()
+			refresh_screen()
+		)
+		row.add_child(f_btn)
 
 	var bty_btn: Button = Button.new()
 	bty_btn.text = GameSession.loc.t("btn_bounties", {"n": sm.daily_bounties.size()})
@@ -96,11 +116,64 @@ func _build_day_shop(vbox: VBoxContainer) -> void:
 	var locale: String = GameSession.loc.get_locale()
 	var vis: Dictionary = sm.get_current_visitor()
 
-	if not vis.is_empty():
+	if sm.forensic_mode and not sm.forensic_case.is_empty():
+		_build_forensic_card(vbox, sm.forensic_case, locale)
+	elif not vis.is_empty():
 		_build_visitor_card(vbox, vis, locale)
 
 	_build_cauldron_card(vbox, locale)
-	_build_bottle_shelf(vbox, vis)
+	_build_bottle_shelf(vbox, {} if sm.forensic_mode else vis)
+
+
+func _build_forensic_card(vbox: VBoxContainer, fc: Dictionary, locale: String) -> void:
+	var sm: ShopManager = GameSession.shop_mgr
+	var f_card: PanelContainer = PanelContainer.new()
+	f_card.add_theme_stylebox_override(
+		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, UITheme.COLOR_ACCENT, 10, 10, 1)
+	)
+	var fv: VBoxContainer = VBoxContainer.new()
+	fv.add_theme_constant_override("separation", 5)
+	fv.add_child(
+		UITheme.make_section_title(
+			"🕵️ " + str(fc.get("title_" + locale, fc.get("title_ru", ""))), 16, UITheme.COLOR_ACCENT
+		)
+	)
+	var meta_line: String = "🧪 %d · ⚡ %d · ⚗️ %d" % [
+		int(fc.get("step_count", 2)),
+		int(fc.get("instability", 0)),
+		int(fc.get("reactions_count", 1)),
+	]
+	fv.add_child(UITheme.make_badge(meta_line, UITheme.COLOR_PURPLE))
+	fv.add_child(
+		UITheme.make_body_label(
+			str(fc.get("scene_" + locale, fc.get("scene_ru", ""))), 13, UITheme.COLOR_TEXT
+		)
+	)
+	fv.add_child(
+		UITheme.make_body_label(
+			"📌 " + str(fc.get("clue_" + locale, fc.get("clue_ru", ""))), 12, UITheme.COLOR_GOLD
+		)
+	)
+	if bool(fc.get("extra_clue_revealed", false)):
+		fv.add_child(
+			UITheme.make_body_label(
+				str(fc.get("extra_clue_" + locale, fc.get("extra_clue_ru", ""))),
+				12,
+				UITheme.COLOR_ACCENT
+			)
+		)
+	elif sm.test_drops_left > 0:
+		var cb: Button = Button.new()
+		cb.text = GameSession.loc.t("btn_forensic_clue", {"n": sm.test_drops_left})
+		UITheme.apply_button_style(cb, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 30)
+		cb.pressed.connect(func() -> void:
+			sm.perform_forensic_action("clue")
+			GameSession.save_current_game()
+			refresh_screen()
+		)
+		fv.add_child(cb)
+	f_card.add_child(fv)
+	vbox.add_child(f_card)
 
 
 func _build_visitor_card(vbox: VBoxContainer, vis: Dictionary, locale: String) -> void:
@@ -112,12 +185,13 @@ func _build_visitor_card(vbox: VBoxContainer, vis: Dictionary, locale: String) -
 	var vv: VBoxContainer = VBoxContainer.new()
 	vv.add_theme_constant_override("separation", 5)
 
-	var vprog: Dictionary = sm.get_visitor_progress()
+	var vcur: int = mini(sm.visitor_idx + 1, sm.day_queue.size())
+	var vtot: int = sm.day_queue.size()
 	var vtitle: String = "%s %s (%d/%d)" % [
 		str(vis.get("portrait", "🧪")),
 		str(vis.get("name_" + locale, vis.get("name_ru", ""))),
-		int(vprog["current"]),
-		int(vprog["total"]),
+		vcur,
+		vtot,
 	]
 	vv.add_child(UITheme.make_section_title(vtitle, 16, UITheme.COLOR_GOLD))
 
@@ -165,7 +239,38 @@ func _build_cauldron_card(vbox: VBoxContainer, locale: String) -> void:
 		pflow.add_child(UITheme.make_badge(GameSession.loc.property_name(pid), UITheme.COLOR_ACCENT))
 	cv.add_child(pflow)
 
-	var matched_bounty: Dictionary = sm.get_matching_guild_bounty()
+	if not sm.forensic_mode:
+		var app_row: HBoxContainer = HBoxContainer.new()
+		app_row.add_theme_constant_override("separation", 6)
+		var dist_btn: Button = Button.new()
+		dist_btn.text = GameSession.loc.t("btn_distill", {"n": sm.apparatus_left})
+		dist_btn.disabled = sm.apparatus_left <= 0 or sm.pot_state.properties.size() <= 1
+		UITheme.apply_button_style(dist_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 30)
+		dist_btn.pressed.connect(func() -> void:
+			sm.use_apparatus("distill")
+			GameSession.save_current_game()
+			refresh_screen()
+		)
+		app_row.add_child(dist_btn)
+		var vent_btn: Button = Button.new()
+		vent_btn.text = GameSession.loc.t("btn_vent", {"n": sm.apparatus_left})
+		vent_btn.disabled = sm.apparatus_left <= 0 or sm.pot_instability <= 0
+		UITheme.apply_button_style(vent_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 30)
+		vent_btn.pressed.connect(func() -> void:
+			sm.use_apparatus("vent")
+			GameSession.save_current_game()
+			refresh_screen()
+		)
+		app_row.add_child(vent_btn)
+		cv.add_child(app_row)
+
+	var matched_bounty: Dictionary = (
+		{}
+		if sm.forensic_mode
+		else VisitorResolver.find_matching_bounty(
+			sm.daily_bounties, sm.pot_state.properties, sm.pot_ingredients
+		)
+	)
 	if not matched_bounty.is_empty():
 		var b_btn: Button = Button.new()
 		b_btn.text = GameSession.loc.t(
@@ -253,7 +358,7 @@ func _build_bottle_shelf(vbox: VBoxContainer, vis: Dictionary) -> void:
 
 		var pour_btn: Button = Button.new()
 		pour_btn.text = "+"
-		pour_btn.disabled = qty <= 0 or sm.pot_ingredients.size() >= 5
+		pour_btn.disabled = (not sm.forensic_mode and qty <= 0) or sm.pot_ingredients.size() >= 5
 		UITheme.apply_button_style(pour_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 34)
 		pour_btn.pressed.connect(func() -> void: _on_pour_pressed(iid))
 		h.add_child(pour_btn)
@@ -470,8 +575,19 @@ func _on_pour_pressed(iid: String) -> void:
 
 
 func _on_serve_pressed() -> void:
+	var sm: ShopManager = GameSession.shop_mgr
+	if sm.forensic_mode:
+		var fres: Dictionary = sm.perform_forensic_action("submit")
+		if bool(fres.get("solved", false)):
+			_status_banner = "🕵️ +%d 🪙" % int(fres.get("pay", 0))
+		else:
+			_status_banner = str(fres.get("eval", {}).get("diff_" + GameSession.loc.get_locale(), ""))
+		GameSession.save_current_game()
+		GameSession.shop_updated.emit()
+		return
+
 	var locale: String = GameSession.loc.get_locale()
-	var res: Dictionary = GameSession.shop_mgr.serve_current_visitor()
+	var res: Dictionary = sm.serve_current_visitor()
 	var r: Dictionary = res.get("resolution", {})
 	var fine: int = int(r.get("fine_paid", 0))
 	if fine > 0:

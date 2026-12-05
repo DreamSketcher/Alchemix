@@ -4,9 +4,11 @@ import {
   SeedGenerator,
   VisitorResolver,
   ShopEngine,
+  QuestComposer,
+  ForensicGenerator,
 } from "./engine.js";
 
-const STORAGE_KEY = "alchemix_shady_apothecary_v4";
+const STORAGE_KEY = "alchemix_shady_apothecary_v5";
 
 const ARCHETYPE_LABELS = {
   ru: {
@@ -161,7 +163,9 @@ function saveToStorage() {
 function loadFromStorage() {
   try {
     const raw =
-      localStorage.getItem(STORAGE_KEY) || localStorage.getItem("alchemix_shady_apothecary_v3");
+      localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem("alchemix_shady_apothecary_v4") ||
+      localStorage.getItem("alchemix_shady_apothecary_v3");
     if (!raw) return false;
     const parsed = JSON.parse(raw);
     if (parsed.locale === "en" || parsed.locale === "ru") locale = parsed.locale;
@@ -173,15 +177,17 @@ function loadFromStorage() {
 }
 
 async function loadCatalogs() {
-  const [worldConfig, propsDoc, ingsDoc, visitorsDoc, balance, ru, en] = await Promise.all([
-    fetch("/data/world_config.json").then((r) => r.json()),
-    fetch("/data/properties.json").then((r) => r.json()),
-    fetch("/data/ingredients.json").then((r) => r.json()),
-    fetch("/data/visitors.json").then((r) => r.json()),
-    fetch("/data/balance.json").then((r) => r.json()),
-    fetch("/data/i18n/ru.json").then((r) => r.json()),
-    fetch("/data/i18n/en.json").then((r) => r.json()),
-  ]);
+  const [worldConfig, propsDoc, ingsDoc, visitorsDoc, questGrammar, balance, ru, en] =
+    await Promise.all([
+      fetch("/data/world_config.json").then((r) => r.json()),
+      fetch("/data/properties.json").then((r) => r.json()),
+      fetch("/data/ingredients.json").then((r) => r.json()),
+      fetch("/data/visitors.json").then((r) => r.json()),
+      fetch("/data/quest_grammar.json").then((r) => r.json()),
+      fetch("/data/balance.json").then((r) => r.json()),
+      fetch("/data/i18n/ru.json").then((r) => r.json()),
+      fetch("/data/i18n/en.json").then((r) => r.json()),
+    ]);
 
   const propertiesById = {};
   for (const p of propsDoc.properties || []) propertiesById[p.id] = p;
@@ -195,6 +201,7 @@ async function loadCatalogs() {
     ingredientsList: ingsDoc.ingredients || [],
     ingredientsById,
     visitorsList: visitorsDoc.visitors || [],
+    questGrammar,
     balance,
     i18n: { ru: ru.strings || ru || {}, en: en.strings || en || {} },
   };
@@ -252,6 +259,14 @@ function renderSlimHeader() {
   const activeBounties = shop.dailyBounties.filter((b) => !b.completed).length;
   document.getElementById("bounties-count-pill").textContent = String(activeBounties);
 
+  const fc = shop.forensicCase;
+  const fBtn = document.getElementById("btn-open-forensic");
+  const fPill = document.getElementById("forensic-status-pill");
+  if (fc) {
+    fBtn.classList.toggle("case-solved", Boolean(fc.solved));
+    fPill.textContent = fc.solved ? "✓" : fc.failed ? "✕" : `${fc.attempts_left}`;
+  }
+
   const recCount = shop.discoveredRecipes.length + Object.keys(shop.revealedOccult).length;
   document.getElementById("grimoire-count-pill").textContent = String(recCount);
 
@@ -261,10 +276,44 @@ function renderSlimHeader() {
 }
 
 function renderDayWorkshop() {
+  // 0. Daily City Event + Forensic Quick Strip
+  const ce = shop.cityEvent || {};
+  const ceEl = document.getElementById("city-event-text");
+  if (ce.name_ru) {
+    const cName = ce[`name_${locale}`] || ce.name_ru;
+    const cDesc = ce[`desc_${locale}`] || ce.desc_ru;
+    ceEl.textContent = `${ce.icon || "🌍"} ${cName}: ${cDesc}`;
+    ceEl.title = `${cName}: ${cDesc}`;
+  } else {
+    ceEl.textContent = "";
+  }
+
+  const fc = shop.forensicCase;
+  const inlineFBtn = document.getElementById("btn-inline-forensic");
+  if (fc) {
+    inlineFBtn.classList.remove("hidden");
+    inlineFBtn.classList.toggle("active-mode", shop.forensicMode);
+    inlineFBtn.classList.toggle("closed", Boolean(fc.solved || fc.failed));
+    if (fc.solved) {
+      inlineFBtn.textContent = locale === "ru" ? "🕵️ Дело раскрыто ✓" : "🕵️ Case Solved ✓";
+    } else if (fc.failed) {
+      inlineFBtn.textContent = locale === "ru" ? "🕵️ Дело провалено" : "🕵️ Case Failed";
+    } else if (shop.forensicMode) {
+      inlineFBtn.textContent = locale === "ru" ? "↩ К очереди гостей" : "↩ Back to Guest";
+    } else {
+      inlineFBtn.textContent =
+        locale === "ru"
+          ? `🕵️ Расследование (+${fc.reward_gold}🪙)`
+          : `🕵️ Investigate (+${fc.reward_gold}🪙)`;
+    }
+  } else {
+    inlineFBtn.classList.add("hidden");
+  }
+
   // 1. Compact Departure Echo
   const echoEl = document.getElementById("last-feedback-card");
   const fb = shop.lastVisitorFeedback;
-  if (fb) {
+  if (fb && !shop.forensicMode) {
     echoEl.className = `feedback-echo outcome-${fb.outcome}`;
     const vName = fb[`visitor_name_${locale}`] || fb.visitor_name_ru;
     const vReply = fb[`reply_${locale}`] || fb.reply_ru;
@@ -288,37 +337,149 @@ function renderDayWorkshop() {
     echoEl.classList.add("hidden");
   }
 
-  // 2. Current Visitor & Experimental Constraints
+  const visCard = document.getElementById("visitor-card");
+  const extraDossier = document.getElementById("forensic-dossier-extra");
   const vis = shop.getCurrentVisitor();
-  if (vis) {
-    const vp = shop.getVisitorProgress();
+
+  if (shop.forensicMode && fc) {
+    visCard.classList.add("forensic-active-card");
     document.getElementById("vis-archetype-badge").textContent =
-      ARCHETYPE_LABELS[locale]?.[vis.archetype] || vis.archetype || "Visitor";
+      locale === "ru"
+        ? "🕵️ РЕКОНСТРУКЦИЯ МЕСТА ИНЦИДЕНТА"
+        : "🕵️ CRIME SCENE RECONSTRUCTION";
     document.getElementById("vis-counter-badge").textContent =
       locale === "ru"
-        ? `Гость ${vp.current}/${vp.total} · ~${vis.base_pay} 🪙`
-        : `Guest ${vp.current}/${vp.total} · ~${vis.base_pay} 🪙`;
-    document.getElementById("vis-portrait").textContent = vis.portrait || "🧪";
-    document.getElementById("vis-name").textContent = vis[`name_${locale}`] || vis.name_ru;
-    document.getElementById("vis-quote").textContent = vis[`quote_${locale}`] || vis.quote_ru;
+        ? `Попыток: ${fc.attempts_left} · Казённые склянки ∞`
+        : `Tries: ${fc.attempts_left} · Free Samples ∞`;
+    document.getElementById("vis-portrait").textContent = "🕵️";
+    document.getElementById("vis-name").textContent = fc[`title_${locale}`] || fc.title_ru;
+    document.getElementById("vis-quote").textContent = fc[`scene_${locale}`] || fc.scene_ru;
     document.getElementById("vis-hint-summary").textContent =
-      locale === "ru" ? "💡 Зацепка и возможная хитрость" : "💡 Clue & Master Twist";
-    document.getElementById("vis-hint").textContent = vis[`hint_${locale}`] || vis.hint_ru;
+      locale === "ru" ? "📌 Улики с места происшествия" : "📌 Crime Scene Evidence";
+    document.getElementById("vis-hint").textContent = fc[`clue_${locale}`] || fc.clue_ru;
 
-    const chips = VisitorResolver.describeTaskChips(vis, catalogs.ingredientsById, locale);
     const cRow = document.getElementById("vis-constraints-row");
-    if (chips.length > 0) {
-      cRow.classList.remove("hidden");
-      cRow.innerHTML = chips.map((c) => `<span class="constraint-chip">${c}</span>`).join("");
-    } else {
-      cRow.classList.add("hidden");
-      cRow.innerHTML = "";
+    cRow.classList.remove("hidden");
+    cRow.innerHTML = `
+      <span class="constraint-chip">🧪 ${
+        locale === "ru" ? `Ровно ${fc.step_count} скл.` : `Exactly ${fc.step_count} pours`
+      }</span>
+      <span class="constraint-chip">⚡ ${
+        locale === "ru" ? `След нагрева: ${fc.instability}⚡` : `Heat trace: ${fc.instability}⚡`
+      }</span>
+      <span class="constraint-chip">⚗️ ${
+        locale === "ru" ? `Реакций: ${fc.reactions_count}` : `Reactions: ${fc.reactions_count}`
+      }</span>
+    `;
+
+    extraDossier.classList.remove("hidden");
+    const resBadges = (fc.residue_props || [])
+      .map((pid) => {
+        const col = catalogs.propertiesById[pid]?.color || "#38bdf8";
+        return `<span class="prop-chip" style="border-color:${col}">${propName(pid)}</span>`;
+      })
+      .join("");
+
+    let deepHtml = "";
+    if (fc.extra_clue_revealed) {
+      deepHtml = `<div style="color:#bae6fd;font-weight:600;">${
+        fc[`extra_clue_${locale}`] || fc.extra_clue_ru
+      }</div>`;
+    } else if (shop.testDropsLeft > 0) {
+      deepHtml = `<button id="btn-forensic-deep-clue" type="button" class="forensic-clue-btn">🔍 ${
+        locale === "ru"
+          ? `Сделать химический соскоб (${shop.testDropsLeft} доступно)`
+          : `Run Deep Swab (${shop.testDropsLeft} left)`
+      }</button>`;
+    }
+
+    const diffTxt = fc[`last_diff_${locale}`] || fc.last_diff_ru || "";
+    const diffHtml = diffTxt ? `<div class="forensic-diff-alert">⚠️ ${diffTxt}</div>` : "";
+
+    extraDossier.innerHTML = `
+      <div class="forensic-residue-row">
+        <strong>${locale === "ru" ? "Осадок на осколках:" : "Shard residue:"}</strong>
+        ${resBadges}
+      </div>
+      ${deepHtml}
+      ${diffHtml}
+    `;
+
+    const deepBtn = document.getElementById("btn-forensic-deep-clue");
+    if (deepBtn) {
+      deepBtn.addEventListener("click", () => {
+        const cr = shop.performForensicAction("clue");
+        if (cr.ok) {
+          playSfx("react");
+          showToast(cr[`clue_${locale}`] || cr.clue_ru);
+          saveToStorage();
+          renderAll();
+        }
+      });
+    }
+  } else {
+    visCard.classList.remove("forensic-active-card");
+    extraDossier.classList.add("hidden");
+    extraDossier.innerHTML = "";
+
+    // 2. Current Visitor & Experimental Constraints
+    if (vis) {
+      const vp = shop.getVisitorProgress();
+      const qSpace = QuestComposer.countQuestSpace(catalogs.questGrammar);
+      const archText = vis.is_procedural
+        ? locale === "ru"
+          ? `📜 Городской заказ (из ${qSpace.toLocaleString("ru-RU")})`
+          : `📜 Citizen Order (1 of ${qSpace.toLocaleString("en-US")})`
+        : ARCHETYPE_LABELS[locale]?.[vis.archetype] || vis.archetype || "Visitor";
+      document.getElementById("vis-archetype-badge").textContent = archText;
+      document.getElementById("vis-counter-badge").textContent =
+        locale === "ru"
+          ? `Гость ${vp.current}/${vp.total} · ~${vis.base_pay} 🪙`
+          : `Guest ${vp.current}/${vp.total} · ~${vis.base_pay} 🪙`;
+      document.getElementById("vis-portrait").textContent = vis.portrait || "🧪";
+      document.getElementById("vis-name").textContent = vis[`name_${locale}`] || vis.name_ru;
+      document.getElementById("vis-quote").textContent = vis[`quote_${locale}`] || vis.quote_ru;
+      document.getElementById("vis-hint-summary").textContent =
+        locale === "ru" ? "💡 Зацепка и возможная хитрость" : "💡 Clue & Master Twist";
+      document.getElementById("vis-hint").textContent = vis[`hint_${locale}`] || vis.hint_ru;
+
+      const chips = VisitorResolver.describeTaskChips(vis, catalogs.ingredientsById, locale);
+      const cRow = document.getElementById("vis-constraints-row");
+      if (chips.length > 0) {
+        cRow.classList.remove("hidden");
+        cRow.innerHTML = chips.map((c) => `<span class="constraint-chip">${c}</span>`).join("");
+      } else {
+        cRow.classList.add("hidden");
+        cRow.innerHTML = "";
+      }
     }
   }
 
-  // 3. Cauldron Readout
-  document.getElementById("cauldron-title").textContent =
-    locale === "ru" ? "Медный котёл" : "Copper Cauldron";
+  // 3. Cauldron Readout & Lab Apparatus
+  document.getElementById("cauldron-title").textContent = shop.forensicMode
+    ? locale === "ru"
+      ? "Тигель экспертизы"
+      : "Forensic Crucible"
+    : locale === "ru"
+    ? "Медный котёл"
+    : "Copper Cauldron";
+
+  const distBtn = document.getElementById("btn-app-distill");
+  const ventBtn = document.getElementById("btn-app-vent");
+  distBtn.classList.toggle("hidden", shop.forensicMode);
+  ventBtn.classList.toggle("hidden", shop.forensicMode);
+  distBtn.textContent = `💧${shop.apparatusLeft}`;
+  ventBtn.textContent = `❄️${shop.apparatusLeft}`;
+  const baseImps = ["aqua", "heat", "chill", "grease", "spirit", "metal", "crystal"];
+  const canDistill =
+    !shop.forensicMode &&
+    shop.apparatusLeft > 0 &&
+    shop.potState.properties.length > 1 &&
+    shop.potState.properties.some((p) => baseImps.includes(p));
+  const canVent = !shop.forensicMode && shop.apparatusLeft > 0 && shop.potInstability > 0;
+  distBtn.disabled = !canDistill;
+  ventBtn.disabled = !canVent;
+
   const maxInstab = shop.getExplosionThreshold();
   const pips = Array.from({ length: maxInstab }, (_, idx) =>
     idx < shop.potInstability ? "⚡" : "○"
@@ -358,10 +519,28 @@ function renderDayWorkshop() {
     propsWrap.appendChild(chip);
   }
 
-  // Live Verdict & Penalty Warning
+  // Live Verdict & Penalty / Forensic Match Preview
   const verdictEl = document.getElementById("potion-verdict-hint");
   verdictEl.className = "verdict-preview";
-  if (vis && shop.potIngredients.length > 0) {
+  if (shop.forensicMode && fc && shop.potIngredients.length > 0) {
+    const fev = ForensicGenerator.evaluateReconstruction(
+      fc,
+      shop.potState.properties,
+      shop.potIngredients,
+      shop.potInstability,
+      catalogs.propertiesById
+    );
+    if (fev.matched) {
+      verdictEl.classList.add("v-clean");
+      verdictEl.textContent =
+        locale === "ru"
+          ? "✓ 100% СОВПАДЕНИЕ УЛИК! Сдавай реконструкцию инспектору!"
+          : "✓ 100% FORENSIC MATCH! Submit reconstruction now!";
+    } else {
+      verdictEl.classList.add("v-tainted");
+      verdictEl.textContent = fev[`diff_${locale}`] || fev.diff_ru;
+    }
+  } else if (vis && shop.potIngredients.length > 0) {
     const preview = VisitorResolver.evaluatePotionForVisitor(
       vis,
       shop.potState.properties,
@@ -388,7 +567,10 @@ function renderDayWorkshop() {
           : `⚠️ Impurity (${badNames}): reduced pay & Gazette scandal!`;
     } else {
       verdictEl.classList.add("v-danger");
-      const estFine = preview.fine + (shop.day > 2 ? (shop.day - 2) * 2 : 0);
+      const estFine =
+        preview.fine +
+        Number(shop.cityEvent?.fine_delta || 0) +
+        (shop.day > 2 ? (shop.day - 2) * 2 : 0);
       verdictEl.textContent =
         locale === "ru"
           ? `⛔ Не сдавай так: штраф -${estFine} 🪙, -18 ★, +16% 👁 и выговор ☠!`
@@ -401,7 +583,7 @@ function renderDayWorkshop() {
   // Guild Experimental Bounty Instant Turn-In Button
   const matchedBounty = shop.getMatchingGuildBounty();
   const btyBtn = document.getElementById("btn-turnin-bounty");
-  if (matchedBounty) {
+  if (matchedBounty && !shop.forensicMode) {
     btyBtn.classList.remove("hidden");
     const bTitle = matchedBounty[`title_${locale}`] || matchedBounty.title_ru;
     btyBtn.textContent =
@@ -417,11 +599,19 @@ function renderDayWorkshop() {
   const refuseBtn = document.getElementById("btn-refuse");
   serveBtn.disabled = shop.potIngredients.length === 0;
   dumpBtn.disabled = shop.potIngredients.length === 0;
-  serveBtn.textContent = t("btn_serve");
+  if (shop.forensicMode && fc) {
+    const fPay = Number(fc.reward_gold || 30) + Number(shop.cityEvent?.forensic_bonus_gold || 0);
+    const fSus =
+      Number(fc.suspicion_relief || 15) + Number(shop.cityEvent?.forensic_bonus_sus || 0);
+    serveBtn.textContent = t("btn_forensic_submit", { pay: fPay, sus: fSus });
+    refuseBtn.textContent = t("btn_forensic_exit");
+  } else {
+    serveBtn.textContent = t("btn_serve");
+    refuseBtn.textContent = t("btn_refuse");
+  }
   dumpBtn.textContent = t("btn_dump");
-  refuseBtn.textContent = t("btn_refuse");
 
-  renderBottleShelves(vis);
+  renderBottleShelves(shop.forensicMode ? null : vis);
 }
 
 function previewHoverReaction(ingId) {
@@ -523,6 +713,7 @@ function renderBottleShelves(vis) {
 
     for (const ing of items) {
       const qty = shop.stockById[ing.id] || 0;
+      const isFreeSample = shop.forensicMode;
       const isOcc = Boolean(ing.is_occult);
       const isKnownOcc = Boolean(shop.revealedOccult[ing.id]);
       const isBanned = bannedSet.has(ing.id);
@@ -530,7 +721,7 @@ function renderBottleShelves(vis) {
       const card = document.createElement("div");
       card.className = `bottle-card ${isOcc ? "bottle-occult" : ""} ${
         isBanned ? "bottle-banned" : ""
-      } ${qty <= 0 ? "bottle-empty" : ""}`;
+      } ${!isFreeSample && qty <= 0 ? "bottle-empty" : ""}`;
       card.title = ing[`description_${locale}`] || ing.description_ru;
 
       let propsHtml = "";
@@ -571,7 +762,9 @@ function renderBottleShelves(vis) {
             <span class="bottle-icon">${ing.icon || "🧪"}</span>
             <span class="bottle-name">${ingName(ing.id)}</span>
           </div>
-          <span class="stock-badge ${qty <= 0 ? "zero" : ""}">×${qty}</span>
+          <span class="stock-badge ${!isFreeSample && qty <= 0 ? "zero" : ""}">${
+            isFreeSample ? "∞" : `×${qty}`
+          }</span>
         </div>
         <div class="bottle-props-line">${propsHtml}</div>
       `;
@@ -1093,6 +1286,63 @@ function startCauldronAnimation() {
 }
 
 function wireEvents() {
+  const handleToggleForensic = () => {
+    const fc = shop.forensicCase;
+    if (!fc) return;
+    if (fc.solved || fc.failed) {
+      showToast(
+        fc.solved
+          ? locale === "ru"
+            ? "🕵️ Сегодняшнее дело уже блестяще раскрыто!"
+            : "🕵️ Today's forensic case is already solved!"
+          : locale === "ru"
+          ? "🕵️ Попытки реконструкции по этому делу исчерпаны."
+          : "🕵️ Reconstruction attempts for today's case are exhausted."
+      );
+      return;
+    }
+    const res = shop.performForensicAction("toggle");
+    if (res.ok) {
+      playSfx("pour");
+      if (res.forensicMode) {
+        showToast(t("forensic_mode_banner"));
+      }
+      saveToStorage();
+      renderAll();
+    }
+  };
+
+  document.getElementById("btn-open-forensic").addEventListener("click", handleToggleForensic);
+  document.getElementById("btn-inline-forensic").addEventListener("click", handleToggleForensic);
+
+  document.getElementById("btn-app-distill").addEventListener("click", () => {
+    const res = shop.useApparatus("distill");
+    if (res.ok) {
+      playSfx("react");
+      showToast(
+        locale === "ru"
+          ? `💧 Выпарена примесь «${propName(res.removed)}» без добавления шага!`
+          : `💧 Filtered out "${propName(res.removed)}" without adding a step!`
+      );
+      saveToStorage();
+      renderAll();
+    }
+  });
+
+  document.getElementById("btn-app-vent").addEventListener("click", () => {
+    const res = shop.useApparatus("vent");
+    if (res.ok) {
+      playSfx("pour");
+      showToast(
+        locale === "ru"
+          ? "❄️ Тигель охлаждён (-1 ⚡ нагрева)!"
+          : "❄️ Crucible cooled (-1 ⚡ instability)!"
+      );
+      saveToStorage();
+      renderAll();
+    }
+  });
+
   document.getElementById("btn-turnin-bounty").addEventListener("click", () => {
     const res = shop.submitGuildBounty();
     if (!res.ok) return;
@@ -1108,6 +1358,43 @@ function wireEvents() {
   });
 
   document.getElementById("btn-serve").addEventListener("click", () => {
+    if (shop.forensicMode) {
+      const fres = shop.performForensicAction("submit");
+      if (!fres.ok) return;
+      if (fres.solved) {
+        playSfx("coin");
+        const exactTxt = fres.eval?.exact_order
+          ? locale === "ru"
+            ? " (+8 🪙 за точный порядок!)"
+            : " (+8 🪙 exact order bonus!)"
+          : "";
+        showToast(
+          locale === "ru"
+            ? `🕵️ ДЕЛО РАСКРЫТО! +${fres.pay} 🪙${exactTxt}, -${fres.suspicion_relief}% 👁 Дозора, +10 ★!`
+            : `🕵️ CASE SOLVED! +${fres.pay} 🪙${exactTxt}, -${fres.suspicion_relief}% 👁 Watch, +10 ★!`
+        );
+      } else if (fres.failed) {
+        playSfx("boom");
+        showToast(
+          locale === "ru"
+            ? `⛔ Экспертиза провалена (-8 🪙, -10 ★, +12% 👁)! ${fres.eval?.diff_ru || ""}`
+            : `⛔ Investigation failed (-8 🪙, -10 ★, +12% 👁)! ${fres.eval?.diff_en || ""}`,
+          true
+        );
+      } else {
+        playSfx("boom");
+        showToast(
+          `⚠️ ${fres.eval?.[`diff_${locale}`] || fres.eval?.diff_ru} (${
+            locale === "ru" ? `Осталась ${fres.attempts_left} попытка` : `${fres.attempts_left} try left`
+          })`,
+          true
+        );
+      }
+      saveToStorage();
+      renderAll();
+      return;
+    }
+
     const res = shop.serveCurrentVisitor();
     if (!res.ok) return;
     const r = res.resolution;
@@ -1152,6 +1439,12 @@ function wireEvents() {
   });
 
   document.getElementById("btn-refuse").addEventListener("click", () => {
+    if (shop.forensicMode) {
+      shop.performForensicAction("toggle");
+      saveToStorage();
+      renderAll();
+      return;
+    }
     shop.refuseCurrentVisitor();
     saveToStorage();
     renderAll();

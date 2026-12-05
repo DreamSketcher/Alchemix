@@ -1227,3 +1227,127 @@ summary {
 .full-w {
   width: 100%;
 }
+
+/* v0.5.0 Forensic Reconstruction, City Event Bar & Lab Apparatus */
+.hud-btn-forensic {
+  border-color: rgba(251, 191, 36, 0.55);
+  background: rgba(120, 53, 15, 0.45);
+  color: #fde68a;
+}
+
+.hud-btn-forensic.case-solved {
+  border-color: rgba(74, 222, 128, 0.5);
+  background: rgba(20, 83, 45, 0.45);
+  color: #86efac;
+}
+
+.city-event-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: rgba(28, 20, 14, 0.88);
+  border: 1px solid rgba(200, 146, 70, 0.35);
+  font-family: system-ui, sans-serif;
+  font-size: 0.72rem;
+}
+
+.city-event-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #fde68a;
+}
+
+.forensic-pill-btn {
+  flex-shrink: 0;
+  border-radius: 999px;
+  border: 1px solid #f59e0b;
+  background: linear-gradient(135deg, #78350f, #451a03);
+  color: #fef3c7;
+  padding: 2px 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.forensic-pill-btn.active-mode {
+  border-color: #38bdf8;
+  background: linear-gradient(135deg, #1e3a8a, #0f172a);
+  color: #bae6fd;
+}
+
+.forensic-pill-btn.closed {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.shutter-card.forensic-active-card {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.28), 0 8px 20px rgba(0, 0, 0, 0.45);
+}
+
+.forensic-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-top: 4px;
+  border-top: 1px dashed rgba(56, 189, 248, 0.3);
+  font-family: system-ui, sans-serif;
+  font-size: 0.74rem;
+}
+
+.forensic-residue-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.forensic-clue-btn {
+  align-self: flex-start;
+  border-radius: 6px;
+  border: 1px solid #38bdf8;
+  background: rgba(14, 116, 144, 0.35);
+  color: #e0f2fe;
+  padding: 3px 8px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.forensic-diff-alert {
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: rgba(127, 29, 29, 0.45);
+  border: 1px solid rgba(248, 113, 113, 0.5);
+  color: #fecaca;
+  font-size: 0.72rem;
+}
+
+.cauldron-tools-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.app-mini-btn {
+  border-radius: 6px;
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(15, 23, 42, 0.75);
+  color: #bae6fd;
+  padding: 2px 6px;
+  font-family: system-ui, sans-serif;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.app-mini-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
