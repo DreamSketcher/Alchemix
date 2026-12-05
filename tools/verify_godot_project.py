@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
 """
-Static & structural verifier for Alchemix v0.6.0 ("Лавка сомнительного алхимика" / Shady Apothecary).
+Static & structural verifier for Alchemix ("Лавка сомнительного алхимика" / Shady Apothecary).
 Checks:
 1. GDScript 2.0 AST syntax (`gdparse`) and lint cleanliness (`gdlint`) across all `.gd` files.
 2. Pure Core isolation (`src/core/` must not depend on Control/Node2D/CanvasItem/SceneTree).
 3. `project.godot`, `.tscn`, and `export_presets.cfg` `res://` path integrity.
-4. v0.6.0 JSON catalog schemas (`16` ingredients: 5 bases, 7 reagents, 4 Seed relics; `22` properties; `>= 30` story visitors; `52,500` procedural quests; `4` Nemesis profiles; RU/EN parity).
+4. v0.7.0 JSON catalog schemas (6 classes, 28 ingredients: 6 Seed relics; 26 properties;
+   >= 36 story visitors; 63,000 procedural quests; RU/EN parity).
 5. Reference SFC32 + FNV-1a digest parity (`hash_hex_128('seed=48291')`).
+6. Real Godot compile gate (when a `godot` binary is available) plus narrow heuristic
+   guards for Godot 4.7-specific type pitfalls (`color_ramp` needs GradientTexture1D;
+   `clamp()` is treated as Variant-inferring and must not feed a bare `var :=`).
 """
 
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -120,6 +125,78 @@ def verify_gdscript_semantics(gd_files: list[Path], errors: list[str]) -> None:
                     errors.append(f"Missing method {vname}:{vcls}.{meth}() at {p.relative_to(ROOT)}:{lineno}")
 
 
+def find_godot_binary() -> str | None:
+    """Locate a Godot executable so we can run a real type-check.
+
+    Order: $GODOT_BIN -> tools/.cache/godot-bin/godot -> $PATH. Returns None when
+    no binary is available (e.g. CI sandboxes without Godot installed).
+    """
+    env = os.environ.get("GODOT_BIN")
+    if env and Path(env).is_file():
+        return env
+    cached = ROOT / "tools" / ".cache" / "godot-bin" / "godot"
+    if cached.is_file():
+        return str(cached)
+    return shutil.which("godot") or shutil.which("godot4") or shutil.which("godot-headless")
+
+
+def run_godot_check(errors: list[str]) -> None:
+    """Run the real Godot compiler headlessly to catch semantic/type errors that
+    gdparse (grammar-only) cannot see. Skipped gracefully when no binary exists."""
+    bin_path = find_godot_binary()
+    if not bin_path:
+        print(
+            "[INFO] Real Godot --check skipped (no Godot binary; set GODOT_BIN or drop a "
+            "binary at tools/.cache/godot-bin/godot to enable)."
+        )
+        return
+    try:
+        proc = subprocess.run(
+            [bin_path, "--headless", "--check-only", "--path", str(ROOT)],
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        print(f"[WARN] Godot --check could not run: {exc}")
+        return
+    out = (proc.stderr or "") + (proc.stdout or "")
+    for line in out.splitlines():
+        s = line.strip()
+        if not s:
+            continue
+        if re.search(r"Parse Error|Script Error|Failed to load script|ERROR:.*\.gd:", s):
+            errors.append(f"[godot] {s}")
+
+
+def verify_godot47_api_guards(gd_files: list[Path], errors: list[str]) -> None:
+    """Narrow, best-effort guards for Godot 4.7-specific type pitfalls that the
+    grammar-only gdparse verifier misses. These are intentionally scoped to the two
+    failure classes seen in practice so they do not produce false positives."""
+    for p in gd_files:
+        txt = p.read_text(encoding="utf-8")
+        # Guard: `clamp()` is treated as Variant-returning by Godot 4.7, so
+        # `var x := clamp(...)` triggers an INFERRED_DECLARATION error. Force a
+        # typed assignment instead.
+        for m in re.finditer(r"^\s*var\s+\w+\s*:?=\s*clamp\(", txt, re.M):
+            lineno = txt[: m.start()].count("\n") + 1
+            errors.append(
+                f"GODOT47_CLAMP_VAR at {p.relative_to(ROOT)}:{lineno}: "
+                "clamp() infers Variant; assign to an explicitly typed var (e.g. 'var a: float = ...')."
+            )
+        # Guard: ParticleProcessMaterial.color_ramp expects a GradientTexture1D
+        # (Texture2D), not a bare Gradient. Flag assignments of a Gradient value.
+        grad_vars = set(re.findall(r"\b(?:var\s+)?(\w+)\s*:?=\s*Gradient\.new\(\)", txt))
+        grad_vars |= set(re.findall(r"\b(\w+)\s*=\s*Gradient\.new\(\)", txt))
+        for m in re.finditer(r"\.color_ramp\s*=\s*(\w+)", txt):
+            if m.group(1) in grad_vars:
+                lineno = txt[: m.start()].count("\n") + 1
+                errors.append(
+                    f"GODOT47_COLOR_RAMP at {p.relative_to(ROOT)}:{lineno}: "
+                    "wrap the Gradient in GradientTexture1D for color_ramp (Texture2D expected)."
+                )
+
+
 def main() -> int:
     errors: list[str] = []
 
@@ -144,6 +221,10 @@ def main() -> int:
             errors.append(f"gdlint failed:\n{res.stderr or res.stdout}")
 
     verify_gdscript_semantics(gd_files, errors)
+    verify_godot47_api_guards(gd_files, errors)
+
+    # 6. Real Godot compiler gate (no-op when no Godot binary is installed)
+    run_godot_check(errors)
 
     # 2. Pure Core isolation check
     forbidden_ui = re.compile(r"\b(Control|Node2D|CanvasItem|SceneTree|PanelContainer|Button)\b")

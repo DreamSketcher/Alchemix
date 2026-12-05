@@ -21,3 +21,6 @@ __pycache__/
 .pytest_cache/
 node_modules/
 .DS_Store
+
+# Cached Godot binary for the optional real-compiler gate (verify_godot_project.py)
+tools/.cache/
