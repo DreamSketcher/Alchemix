@@ -29,8 +29,9 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends \
-            libx11-6 libxcursor1 libxrandr2 libxi6 libgl1 \
-            libpulse0 libudev1 libfontconfig1 unzip
+            libx11-6 libxcursor1 libxrandr2 libxi6 libgl1 libglu1-mesa \
+            libegl1 libgles2 libosmesa6 libpulse0 libudev1 libfontconfig1 \
+            xvfb unzip
           # Sound lib: name differs between Ubuntu 22.04 (libasound2) and 24.04 (libasound2t64).
           sudo apt-get install -y --no-install-recommends libasound2t64 || \
             sudo apt-get install -y --no-install-recommends libasound2 || true
@@ -89,10 +90,18 @@ jobs:
       - name: Import project & export Android APK
         run: |
           set -euo pipefail
-          ./godot --headless --import
-          ./godot --headless --export-release "Android" "$APK_PATH"
+          ./godot --headless --import 2>&1 | tee -a godot_export.log
+          xvfb-run -a ./godot --headless --export-release "Android" "$APK_PATH" 2>&1 | tee -a godot_export.log
           ls -la build/android/
           echo "APK size: $(stat -c%s "$APK_PATH") bytes"
+
+      - name: Upload Godot export log (diagnostics)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: godot-build-log
+          path: godot_export.log
+          if-no-files-found: ignore
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
