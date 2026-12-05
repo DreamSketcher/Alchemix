@@ -1585,4 +1585,422 @@ summary {
   }
 }
 
+/* ============================================================================
+   ALCHEMIX ALPHA — COMMERCIAL VISUAL POLISH & MOTION LAYER
+   Adds depth, glassmorphism, ambient motion, and satisfying micro-interactions
+   to lift the prototype into an alpha-grade, retention-focused presentation.
+   ============================================================================ */
+
+/* Ambient background + vignette (fixed, behind all UI) */
+#bg-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -2;
+  pointer-events: none;
+}
+
+#vignette {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(120% 75% at 50% -8%, transparent 38%, rgba(0, 0, 0, 0.55) 100%),
+    radial-gradient(85% 60% at 50% 118%, rgba(150, 70, 12, 0.16), transparent 60%);
+  mix-blend-mode: multiply;
+}
+
+/* Glass depth + top accent line on primary panels */
+.apothecary-shell {
+  position: relative;
+  z-index: 1;
+}
+
+.shutter-card,
+.cauldron-card,
+.shelf-column,
+.peddler-market,
+.gazette-paper,
+.grimoire-sheet,
+.seed-dialog,
+.ending-scroll-card,
+.faction-pill-card,
+.upgrade-card,
+.market-item {
+  position: relative;
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 34px rgba(0, 0, 0, 0.26);
+}
+
+.shutter-card::before,
+.cauldron-card::before,
+.shelf-column::before,
+.peddler-market::before,
+.gazette-paper::before,
+.grimoire-sheet::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(90deg, transparent, var(--brass), transparent);
+  opacity: 0.72;
+  pointer-events: none;
+}
+
+/* Animated candle flame in the HUD */
+.hud-candle {
+  animation: flameFlicker 2.6s ease-in-out infinite;
+  transform-origin: 50% 92%;
+}
+
+@keyframes flameFlicker {
+  0%, 100% { transform: scale(1) rotate(-2deg); }
+  48% { transform: scale(1.1) rotate(2deg); }
+  62% { transform: scale(0.96) rotate(-1deg); }
+}
+
+/* Shine sweep on class & ingredient tiles (commercial "glassy" sheen) */
+.class-square-tile::after,
+.bottle-card::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -65%;
+  width: 55%;
+  height: 100%;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.16) 50%,
+    transparent 100%
+  );
+  transform: skewX(-18deg);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.class-square-tile:hover::after,
+.bottle-card:hover::after {
+  animation: shineSweep 0.85s ease;
+}
+
+@keyframes shineSweep {
+  from { left: -65%; }
+  to { left: 135%; }
+}
+
+/* Staggered entrance for dynamically rendered lists */
+.anim-in {
+  animation: cardIn 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes cardIn {
+  from { opacity: 0; transform: translateY(11px) scale(0.965); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Floating medallion + title shimmer */
+.portrait-medallion {
+  animation: floatY 4.2s ease-in-out infinite;
+}
+
+@keyframes floatY {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-3px); }
+}
+
+.hud-title-text {
+  background: linear-gradient(90deg, #f4c96b, #fff2cc, #f4c96b);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: titleShimmer 3.4s linear infinite;
+}
+
+@keyframes titleShimmer {
+  to { background-position: 200% center; }
+}
+
+/* Active class tile pulse */
+.class-square-tile.active {
+  animation: classPulse 2.6s ease-in-out infinite;
+}
+
+@keyframes classPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 1px var(--cls-color), 0 4px 12px rgba(0, 0, 0, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 0 1px var(--cls-color), 0 0 18px var(--cls-tint);
+  }
+}
+
+/* Property chip glow on hover */
+.prop-chip {
+  transition: transform 0.12s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.prop-chip:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 10px rgba(244, 201, 107, 0.4);
+  animation: chipGlow 1.6s ease-in-out infinite;
+}
+
+@keyframes chipGlow {
+  0%, 100% { filter: brightness(1); }
+  50% { filter: brightness(1.18); }
+}
+
+/* Toast slide-in with glow */
+.toast-banner {
+  animation: toastIn 0.28s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateY(-12px) scale(0.95); }
+  to { opacity: 1; transform: none; }
+}
+
+.toast-banner.toast-boom {
+  animation: toastIn 0.28s cubic-bezier(0.2, 0.9, 0.2, 1) both, dangerIn 1.4s ease-in-out infinite 0.28s;
+}
+
+@keyframes dangerIn {
+  0%, 100% { box-shadow: 0 8px 22px rgba(0, 0, 0, 0.68); }
+  50% { box-shadow: 0 8px 26px rgba(248, 113, 113, 0.55); }
+}
+
+/* Button press feedback */
+.action-btn:active,
+.hud-btn:active,
+.filter-pill:active,
+.buy-btn:active,
+.forensic-pill-btn:active,
+.litmus-mini-btn:active,
+.app-mini-btn:active {
+  transform: translateY(1px) scale(0.975);
+}
+
+/* Cauldron glow halo around the canvas holder */
+.canvas-holder {
+  box-shadow: 0 0 26px rgba(245, 158, 11, 0.12), inset 0 0 18px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 0.4s ease;
+}
+
+.canvas-holder.flash {
+  animation: holderFlash 0.55s ease;
+}
+
+@keyframes holderFlash {
+  0% { box-shadow: 0 0 0 0 rgba(245, 200, 80, 0.6), inset 0 0 18px rgba(0, 0, 0, 0.5); }
+  100% { box-shadow: 0 0 0 22px rgba(245, 200, 80, 0), inset 0 0 18px rgba(0, 0, 0, 0.5); }
+}
+
+/* Pour ripple on ingredient card */
+.bottle-card.pour-ripple::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 10px;
+  border: 2px solid var(--cls-color);
+  animation: rippleOut 0.5s ease-out;
+  pointer-events: none;
+  z-index: 4;
+}
+
+@keyframes rippleOut {
+  from { opacity: 0.85; transform: scale(0.6); }
+  to { opacity: 0; transform: scale(1.16); }
+}
+
+/* Subtle pulsing ring on the litmus corner button */
+.litmus-corner-btn {
+  animation: litmusPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes litmusPulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(192, 132, 252, 0); }
+  50% { box-shadow: 0 0 0 3px rgba(192, 132, 252, 0.28); }
+}
+
+/* Bounty turn-in button shimmer to draw attention */
+#btn-turnin-bounty {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(180deg, #7c3aed 0%, #5b21b6 100%);
+  box-shadow: 0 0 16px rgba(168, 85, 247, 0.4);
+  animation: bountyBreathe 2.4s ease-in-out infinite;
+}
+
+@keyframes bountyBreathe {
+  0%, 100% { box-shadow: 0 0 14px rgba(168, 85, 247, 0.35); }
+  50% { box-shadow: 0 0 24px rgba(192, 132, 252, 0.6); }
+}
+
+#btn-turnin-bounty::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: -60%;
+  width: 50%;
+  height: 100%;
+  background: linear-gradient(115deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: skewX(-18deg);
+  animation: shineSweep 2.6s linear infinite;
+}
+
+/* Faction / nemesis red accent breathing for tension */
+.shutter-card.nemesis-active-card {
+  animation: nemesisPulse 2.8s ease-in-out infinite;
+}
+
+@keyframes nemesisPulse {
+  0%, 100% { box-shadow: 0 0 18px rgba(244, 63, 94, 0.28); }
+  50% { box-shadow: 0 0 26px rgba(244, 63, 94, 0.5); }
+}
+
+/* Façade / drawer entrance */
+.drawer-backdrop {
+  animation: fadeBackdrop 0.22s ease both;
+}
+
+@keyframes fadeBackdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.grimoire-sheet,
+.seed-dialog {
+  animation: sheetIn 0.26s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes sheetIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Money / counter flip pop */
+.chip-gold.bump {
+  animation: badgePop 0.4s ease;
+}
+
+@keyframes badgePop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+@keyframes boomShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-9px); }
+  40% { transform: translateX(9px); }
+  60% { transform: translateX(-6px); }
+  80% { transform: translateX(4px); }
+}
+
+/* ---- Alpha intro splash ---- */
+#splash {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    radial-gradient(circle at 50% 38%, #23160d 0%, #0a0705 70%);
+  transition: opacity 0.7s ease, visibility 0.7s ease;
+}
+
+#splash.gone {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.splash-inner {
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  animation: splashRise 0.8s ease both;
+}
+
+@keyframes splashRise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+.splash-emblem {
+  font-size: 4.2rem;
+  filter: drop-shadow(0 0 18px rgba(245, 180, 65, 0.75));
+  animation: floatY 3s ease-in-out infinite;
+}
+
+.splash-title {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-weight: 900;
+  letter-spacing: 0.2em;
+  font-size: 2.3rem;
+  background: linear-gradient(90deg, #f4c96b, #fff2cc, #f4c96b);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: titleShimmer 3.2s linear infinite;
+}
+
+.splash-sub {
+  font-family: system-ui, sans-serif;
+  font-size: 0.82rem;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.splash-bar {
+  margin-top: 6px;
+  width: 160px;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+.splash-bar-fill {
+  display: block;
+  height: 100%;
+  width: 0;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brass), var(--brass-bright));
+  animation: splashLoad 1.1s ease forwards;
+}
+
+@keyframes splashLoad {
+  from { width: 0; }
+  to { width: 100%; }
+}
+
+/* Respect reduced-motion: keep the game usable, drop the flourishes */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  .class-square-tile::after,
+  .bottle-card::after,
+  #btn-turnin-bounty::after {
+    display: none !important;
+  }
+}
+
 

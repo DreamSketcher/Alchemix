@@ -8,6 +8,20 @@
     <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
+    <!-- Ambient atmosphere: drifting embers + dust motes (behind everything) -->
+    <canvas id="bg-canvas" aria-hidden="true"></canvas>
+    <div id="vignette" aria-hidden="true"></div>
+
+    <!-- Alpha intro splash -->
+    <div id="splash" role="presentation">
+      <div class="splash-inner">
+        <div class="splash-emblem">🕯️</div>
+        <div class="splash-title">ALCHEMIX</div>
+        <div class="splash-sub" id="splash-sub">Лавка сомнительного алхимика</div>
+        <div class="splash-bar"><span class="splash-bar-fill"></span></div>
+      </div>
+    </div>
+
     <div id="app" class="apothecary-shell">
       <!-- Ultra-Compact Single-Row HUD Bar (fits 480x700 in ~38px height!) -->
       <header class="slim-hud" id="slim-hud">

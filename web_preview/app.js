@@ -75,9 +75,13 @@ let shop = null;
 let locale = "ru";
 let shelfFilter = "bases";
 let marketClassFilter = "all";
+let enableShelfEntrance = false;
 let sfxEnabled = true;
 let audioCtx = null;
 let toastTimer = null;
+let pourFlashUntil = 0;
+let reduceMotion = false;
+
 
 function playSfx(kind) {
   if (!sfxEnabled) return;
@@ -152,6 +156,16 @@ function ingName(iid) {
   const meta = catalogs.ingredientsById[iid];
   if (!meta) return iid;
   return meta[`name_${locale}`] || meta.name_ru || iid;
+}
+
+// Convert "#rrggbb" to an rgba() string with the given alpha (falls back to white)
+function hexToRgba(hex, a) {
+  if (typeof hex !== "string" || hex[0] !== "#") return `rgba(255,255,255,${a})`;
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  return `rgba(${r},${g},${b},${a})`;
 }
 
 function saveToStorage() {
@@ -243,6 +257,12 @@ function renderAll() {
   } else {
     renderEndingPhase();
   }
+}
+
+function applyLocaleUI() {
+  document.documentElement.lang = locale;
+  const langBtn = document.getElementById("btn-lang-toggle");
+  if (langBtn) langBtn.textContent = locale === "ru" ? "RU" : "EN";
 }
 
 function renderSlimHeader() {
@@ -724,6 +744,9 @@ function renderBottleShelves(vis) {
   document.getElementById("shelf-title").textContent = t("shelf_title");
   document.getElementById("litmus-indicator").textContent = `🔍${shop.testDropsLeft}`;
 
+  const stagger = enableShelfEntrance;
+  let classIdx = 0;
+
   const classesList = getOrderedIngredientClasses();
   if (shelfFilter !== "all" && !classesList.some((c) => c.id === shelfFilter)) {
     shelfFilter = classesList[0]?.id || "all";
@@ -773,12 +796,19 @@ function renderBottleShelves(vis) {
       shelfFilter = shelfFilter === cls.id ? "all" : cls.id;
       renderBottleShelves(shop.forensicMode ? null : shop.getCurrentVisitor());
     });
+    if (stagger) {
+      tile.classList.add("anim-in");
+      tile.style.animationDelay = `${classIdx * 0.045}s`;
+      classIdx++;
+    }
     classGrid.appendChild(tile);
   }
 
   const bannedSet = new Set(vis?.banned_ingredients || []);
   const container = document.getElementById("shelves-container");
   container.innerHTML = "";
+
+  let cardIdx = 0;
 
   for (const cls of classesList) {
     if (shelfFilter !== "all" && shelfFilter !== cls.id) continue;
@@ -866,7 +896,8 @@ function renderBottleShelves(vis) {
       `;
 
       card.addEventListener("mouseenter", () => previewHoverReaction(ing.id));
-      card.addEventListener("click", () => handlePourIngredient(ing.id));
+      card.addEventListener("click", () => handlePourIngredient(ing.id, card));
+      card.dataset.ingId = ing.id;
 
       if (isOcc && !isKnownOcc && shop.testDropsLeft > 0) {
         const litBtn = document.createElement("button");
@@ -892,15 +923,23 @@ function renderBottleShelves(vis) {
         card.appendChild(litBtn);
       }
 
+      if (stagger) {
+        card.classList.add("anim-in");
+        card.style.animationDelay = `${Math.min(cardIdx * 0.03, 0.5)}s`;
+        cardIdx++;
+      }
       grid.appendChild(card);
     }
 
     wrap.appendChild(grid);
     container.appendChild(wrap);
   }
+
+  // Entrance stagger fires only on explicit re-open (boot / new day), not on every pour
+  enableShelfEntrance = false;
 }
 
-function handlePourIngredient(ingId) {
+function handlePourIngredient(ingId, cardEl) {
   const res = shop.pourIngredient(ingId);
   if (!res.ok) {
     if (res.error === "out_of_stock") {
@@ -945,8 +984,24 @@ function handlePourIngredient(ingId) {
     playSfx("pour");
   }
 
+  // Visual splash feedback: canvas flash ring + holder pulse + card ripple
+  pourFlashUntil = performance.now() + 400;
+  const holder = document.querySelector(".canvas-holder");
+  if (holder) {
+    holder.classList.remove("flash");
+    void holder.offsetWidth;
+    holder.classList.add("flash");
+  }
+
   saveToStorage();
   renderAll();
+
+  // Re-apply the ripple to the freshly rendered card (renderAll rebuilt the DOM)
+  const fresh = document.querySelector(`.bottle-card[data-ing-id="${ingId}"]`);
+  if (fresh) {
+    fresh.classList.add("pour-ripple");
+    setTimeout(() => fresh.classList.remove("pour-ripple"), 520);
+  }
 }
 
 function renderNightPhase() {
@@ -1447,6 +1502,105 @@ function renderGrimoireModal() {
   host.appendChild(natBox);
 }
 
+function startBackgroundAnimation() {
+  const c = document.getElementById("bg-canvas");
+  if (!c) return;
+  const ctx = c.getContext("2d");
+  reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let W = 0,
+    H = 0;
+  let embers = [];
+  let dust = [];
+
+  function resize() {
+    W = c.width = window.innerWidth;
+    H = c.height = window.innerHeight;
+    embers = [];
+    for (let i = 0; i < 42; i++) embers.push(spawnEmber(true));
+    dust = [];
+    for (let i = 0; i < 70; i++) {
+      dust.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: Math.random() * 1.6 + 0.4,
+        a: Math.random() * 0.3 + 0.08,
+        vx: (Math.random() - 0.5) * 0.14,
+        vy: -(Math.random() * 0.22 + 0.04),
+        tw: Math.random() * 6,
+      });
+    }
+  }
+
+  function spawnEmber(initial) {
+    return {
+      x: Math.random() * W,
+      y: initial ? Math.random() * H : H + Math.random() * 40,
+      r: Math.random() * 1.7 + 0.6,
+      a: Math.random() * 0.5 + 0.2,
+      vx: (Math.random() - 0.5) * 0.3,
+      vy: -(Math.random() * 0.5 + 0.25),
+      tw: Math.random() * 6,
+      hue: Math.random() < 0.5 ? "251,191,36" : "234,120,40",
+    };
+  }
+
+  function draw(ts) {
+    const tSec = ts * 0.001;
+    ctx.clearRect(0, 0, W, H);
+
+    // Warm hearth glow rising from the bottom
+    const glow = ctx.createLinearGradient(0, H, 0, H * 0.55);
+    glow.addColorStop(0, "rgba(120, 60, 14, 0.22)");
+    glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, H * 0.55, W, H * 0.45);
+
+    // Dust motes
+    for (const d of dust) {
+      d.x += d.vx;
+      d.y += d.vy;
+      if (d.y < -4) {
+        d.y = H + 4;
+        d.x = Math.random() * W;
+      }
+      if (d.x < -4) d.x = W + 4;
+      if (d.x > W + 4) d.x = -4;
+      const tw = 0.6 + 0.4 * Math.sin(tSec * 1.6 + d.tw);
+      ctx.fillStyle = `rgba(244, 222, 168, ${d.a * tw})`;
+      ctx.beginPath();
+      ctx.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Rising embers
+    for (const e of embers) {
+      e.x += e.vx + Math.sin(tSec * 1.2 + e.tw) * 0.18;
+      e.y += e.vy;
+      if (e.y < -6) Object.assign(e, spawnEmber(false));
+      const tw = 0.5 + 0.5 * Math.sin(tSec * 4 + e.tw * 2.2);
+      const grad = ctx.createRadialGradient(e.x, e.y, 0, e.x, e.y, e.r * 3.4);
+      grad.addColorStop(0, `rgba(${e.hue}, ${e.a * tw})`);
+      grad.addColorStop(1, `rgba(${e.hue}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.r * 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  resize();
+  window.addEventListener("resize", resize);
+  if (reduceMotion) {
+    draw(0);
+  } else {
+    requestAnimationFrame(function loop(ts) {
+      draw(ts);
+      requestAnimationFrame(loop);
+    });
+  }
+}
+
 function startCauldronAnimation() {
   const canvas = document.getElementById("cauldron-canvas");
   if (!canvas) return;
@@ -1462,6 +1616,30 @@ function startCauldronAnimation() {
         : 0;
     ctx.save();
     ctx.translate(shake, 0);
+
+    // Soft colored halo behind the pot, scaling with how many properties brew
+    if (props.length > 0) {
+      const leadColor =
+        catalogs?.propertiesById?.[props[props.length - 1]]?.color || "#38bdf8";
+      const haloR = 52 + props.length * 6 + Math.sin(tSec * 2.4) * 3;
+      const halo = ctx.createRadialGradient(100, 100, 10, 100, 100, haloR);
+      halo.addColorStop(0, hexToRgba(leadColor, 0.34));
+      halo.addColorStop(1, hexToRgba(leadColor, 0));
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(100, 100, haloR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Reaction flash ring when an ingredient just splashed in
+    if (ts < pourFlashUntil) {
+      const f = (pourFlashUntil - ts) / 400;
+      ctx.strokeStyle = `rgba(255, 224, 130, ${0.7 * f})`;
+      ctx.lineWidth = 3 * f + 0.5;
+      ctx.beginPath();
+      ctx.ellipse(100, 67, 42 + (1 - f) * 26, 13 + (1 - f) * 8, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
 
     // Coals glow
     const fireFlicker = 0.8 + 0.2 * Math.sin(tSec * 9.5);
@@ -1528,20 +1706,30 @@ function startCauldronAnimation() {
 
     if (props.length > 0) {
       const leadColor = catalogs?.propertiesById?.[props[props.length - 1]]?.color || "#38bdf8";
+      // Wobbling liquid surface
+      const surfY = 68 + Math.sin(tSec * 3.0) * 1.6;
       ctx.fillStyle = leadColor;
-      ctx.globalAlpha = 0.88;
+      ctx.globalAlpha = 0.9;
       ctx.beginPath();
-      ctx.ellipse(100, 68, 37, 9.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(100, surfY, 37, 9.5 + Math.sin(tSec * 2.1) * 0.8, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1.0;
 
-      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
-      for (let i = 0; i < 10; i++) {
-        const bx = 70 + ((i * 13) % 60);
-        const pulse = Math.abs(Math.sin(tSec * (2 + (i % 4) * 0.3) + i));
-        const by = 68 + Math.sin(i * 2.1) * 4.5;
+      // Surface highlight crescent
+      ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.beginPath();
+      ctx.ellipse(94, surfY - 2.2, 16, 3.4, 0, Math.PI * 0.05, Math.PI * 0.95);
+      ctx.fill();
+
+      // Rising bubbles (vary size + horizontal wobble, pop near the surface)
+      for (let i = 0; i < 12; i++) {
+        const phase = (tSec * (0.7 + (i % 4) * 0.18) + i * 0.7) % 1;
+        const by = surfY + 36 - phase * 40;
+        const bx = 72 + ((i * 12.3) % 56) + Math.sin(tSec * 2.4 + i) * 3.2;
+        const br = (1.2 + (i % 3)) * (0.5 + phase * 0.8);
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.5 * (1 - phase) + 0.1})`;
         ctx.beginPath();
-        ctx.arc(bx, by, (1.6 + (i % 3)) * pulse, 0, Math.PI * 2);
+        ctx.arc(bx, by, br, 0, Math.PI * 2);
         ctx.fill();
       }
     }
@@ -1790,6 +1978,7 @@ function wireEvents() {
     if (shop.payRentAndStartNextDay().ok) {
       playSfx("coin");
       saveToStorage();
+      enableShelfEntrance = true;
       renderAll();
     }
   });
@@ -1921,8 +2110,30 @@ async function boot() {
     saveToStorage();
   }
   wireEvents();
+  applyLocaleUI();
+  reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  enableShelfEntrance = true;
   renderAll();
+  startBackgroundAnimation();
   startCauldronAnimation();
+  dismissSplash();
+}
+
+function dismissSplash() {
+  const splash = document.getElementById("splash");
+  if (!splash) return;
+  const sub = document.getElementById("splash-sub");
+  if (sub) {
+    sub.textContent =
+      locale === "ru"
+        ? "Лавка сомнительного алхимика"
+        : "Shady Apothecary";
+  }
+  // Let the load bar finish, then fade out
+  setTimeout(() => {
+    splash.classList.add("gone");
+    setTimeout(() => splash.remove(), 750);
+  }, reduceMotion ? 120 : 1150);
 }
 
 boot();
