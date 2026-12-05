@@ -841,12 +841,16 @@ func _init_fx_layer() -> void:
 
 
 func _make_soft_glow_texture() -> ImageTexture:
-	var sz := 64
+	var sz: int = 64
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGBA8)
 	for y in range(sz):
 		for x in range(sz):
-			var d := Vector2(x - sz / 2, y - sz / 2).length() / (sz / 2.0)
-			var a := clamp(1.0 - d, 0.0, 1.0)
+			var d: float = Vector2(x - sz / 2, y - sz / 2).length() / (sz / 2.0)
+			var a: float = 1.0 - d
+			if a < 0.0:
+				a = 0.0
+			elif a > 1.0:
+				a = 1.0
 			a = a * a
 			img.set_pixel(x, y, Color(1.0, 1.0, 1.0, a))
 	var tex := ImageTexture.new()
@@ -880,7 +884,9 @@ func _spawn_particles(p_warm: bool) -> GPUParticles2D:
 		grad.add_point(0.0, Color(1.0, 0.95, 0.82, 0.0))
 		grad.add_point(0.32, Color(1.0, 0.95, 0.82, 0.5))
 		grad.add_point(1.0, Color(1.0, 0.95, 0.82, 0.0))
-	mat.color_ramp = grad
+	var grad_tex := GradientTexture1D.new()
+	grad_tex.gradient = grad
+	mat.color_ramp = grad_tex
 	p.process_material = mat
 	var h := size.y if size.y > 0.0 else 720.0
 	p.position = Vector2(size.x * 0.5 if size.x > 0.0 else 400.0, h)
