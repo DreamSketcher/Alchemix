@@ -90,7 +90,7 @@ jobs:
       - name: Import project & export Android APK
         run: |
           set -euo pipefail
-          ./godot --headless --import 2>&1 | tee -a godot_export.log
+          xvfb-run -a ./godot --headless --import 2>&1 | tee -a godot_export.log
           xvfb-run -a ./godot --headless --export-release "Android" "$APK_PATH" 2>&1 | tee -a godot_export.log
           ls -la build/android/
           echo "APK size: $(stat -c%s "$APK_PATH") bytes"
