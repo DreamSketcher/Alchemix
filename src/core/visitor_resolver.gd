@@ -188,6 +188,15 @@ static func build_daily_bounties(world_def: Dictionary, day: int) -> Array:
 	return [b0, b1]
 
 
+static func find_matching_bounty(
+	bounties: Array, pot_props: Array[String], pot_ingredients: Array
+) -> Dictionary:
+	for b in bounties:
+		if not bool(b.get("completed", false)) and bounty_matches_pot(b, pot_props, pot_ingredients):
+			return b
+	return {}
+
+
 static func bounty_matches_pot(
 	bounty: Dictionary, pot_props: Array[String], pot_ingredients: Array
 ) -> bool:

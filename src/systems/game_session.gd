@@ -80,7 +80,8 @@ func create_new_world(seed_input: String, auto_save: bool = true) -> Dictionary:
 		catalogs.get("properties_by_id", {}),
 		catalogs.get("visitors_list", []),
 		world_cfg,
-		balance_cfg
+		balance_cfg,
+		catalogs.get("quest_grammar", {})
 	)
 
 	if auto_save:
@@ -154,7 +155,8 @@ func restore_from_payload(data: Dictionary) -> void:
 		catalogs.get("properties_by_id", {}),
 		catalogs.get("visitors_list", []),
 		world_cfg,
-		balance_cfg
+		balance_cfg,
+		catalogs.get("quest_grammar", {})
 	)
 	shop_mgr.restore_from_dict(data.get("shop", {}))
 

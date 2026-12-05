@@ -214,6 +214,23 @@ export class ReactionRuleEngine {
     return true;
   }
 
+  static _bucketCache = new WeakMap();
+
+  static getBuckets(worldRules) {
+    if (!Array.isArray(worldRules)) return {};
+    let buckets = ReactionRuleEngine._bucketCache.get(worldRules);
+    if (buckets) return buckets;
+    buckets = {};
+    for (let i = 0; i < worldRules.length; i++) {
+      const nr = ReactionRuleEngine.normalizeRule(worldRules[i], i);
+      const rg = nr.trigger.reagent || "";
+      if (!buckets[rg]) buckets[rg] = [];
+      buckets[rg].push(nr);
+    }
+    ReactionRuleEngine._bucketCache.set(worldRules, buckets);
+    return buckets;
+  }
+
   static applyStep(currentState, reagentId, ingredientsById, worldRules, maxProperties = 6) {
     const reagentMeta = ingredientsById[reagentId];
     if (!reagentMeta) {
@@ -222,8 +239,9 @@ export class ReactionRuleEngine {
 
     const snapshotProps = currentState.properties.slice();
     const matchedRules = [];
-    for (let i = 0; i < worldRules.length; i++) {
-      const nr = ReactionRuleEngine.normalizeRule(worldRules[i], i);
+    const candRules = ReactionRuleEngine.getBuckets(worldRules)[reagentId] || [];
+    for (let i = 0; i < candRules.length; i++) {
+      const nr = candRules[i];
       if (ReactionRuleEngine.ruleMatches(nr, reagentId, snapshotProps)) {
         matchedRules.push(nr);
       }
@@ -1069,28 +1087,40 @@ export class ShopEngine {
     this.todayNews = [];
     this.chronicleHistory = [];
     this.lastVisitorFeedback = null;
+    this.totalQuestsServed = 0;
+    this.forensicMode = false;
+    this.forensicCase = null;
+    this.cityEvent = {};
     this._seenVisitorIds = {};
     this._clearPot();
-    this._buildDayVisitors();
-    this.dailyBounties = VisitorResolver.buildDailyBounties(this.world, this.day);
+    this._prepareDayContent();
     return this.world;
   }
 
   getExplosionThreshold() {
+    if (this.forensicMode) return 3;
     const base = Number(this.catalogs.worldConfig?.explosion_instability_threshold || 3);
     return base + (this.upgradesOwned.upg_coil ? 1 : 0);
   }
 
   getDailyRent() {
     const shopCfg = this.catalogs.balance?.shop || {};
-    if (this.upgradesOwned.upg_seal) return Number(shopCfg.upgraded_daily_rent || 7);
-    return Number(shopCfg.daily_rent || 12);
+    const baseRent = this.upgradesOwned.upg_seal
+      ? Number(shopCfg.upgraded_daily_rent || 7)
+      : Number(shopCfg.daily_rent || 12);
+    return Math.max(0, baseRent + Number(this.cityEvent?.rent_delta || 0));
   }
 
   getIngredientBuyCost(ingId) {
-    const baseCost = Number(this.catalogs.ingredientsById[ingId]?.cost || 4);
+    const ing = this.catalogs.ingredientsById[ingId] || {};
+    let cost = Number(ing.cost || 4);
+    if (this.cityEvent?.scarce_ing === ingId) cost += 2;
+    const discCat = String(this.cityEvent?.discount_cat || "");
+    if (discCat === "occult" && ing.is_occult) cost -= 3;
+    else if (discCat && ing.category === discCat) cost -= 1;
     const highRep = Number(this.catalogs.balance?.shop?.high_rep_threshold || 75);
-    return this.reputation >= highRep ? Math.max(1, baseCost - 1) : baseCost;
+    if (this.reputation >= highRep) cost -= 1;
+    return Math.max(1, cost);
   }
 
   getCurrentVisitor() {
@@ -1109,11 +1139,15 @@ export class ShopEngine {
     if (this.phase !== "day") return { ok: false, error: "not_in_day_phase" };
     const ingMeta = this.catalogs.ingredientsById[ingId];
     if (!ingMeta) return { ok: false, error: "invalid_ingredient" };
-    if ((this.stockById[ingId] || 0) <= 0) return { ok: false, error: "out_of_stock" };
+    if (!this.forensicMode && (this.stockById[ingId] || 0) <= 0) {
+      return { ok: false, error: "out_of_stock" };
+    }
     const maxSteps = Number(this.catalogs.worldConfig?.max_pot_steps || 5);
     if (this.potIngredients.length >= maxSteps) return { ok: false, error: "pot_full" };
 
-    this.stockById[ingId] = (this.stockById[ingId] || 0) - 1;
+    if (!this.forensicMode) {
+      this.stockById[ingId] = (this.stockById[ingId] || 0) - 1;
+    }
     let newlyRevealedSecret = null;
     if (ingMeta.is_occult && !this.revealedOccult[ingId]) {
       this.revealedOccult[ingId] = true;
@@ -1128,7 +1162,11 @@ export class ShopEngine {
       }
       this.potIngredients.push(ingId);
       this.potState = MixtureState.fromProperties(startProps, 0);
-      this.potInstability = Math.max(0, Number(ingMeta.volatile || 0));
+      let vol = Number(ingMeta.volatile || 0);
+      if (ingMeta.is_occult && !this.forensicMode) {
+        vol -= Number(this.cityEvent?.occult_calm || 0);
+      }
+      this.potInstability = Math.max(0, vol);
       return {
         ok: true,
         exploded: false,
@@ -1164,6 +1202,9 @@ export class ShopEngine {
     if (nextState.hasProperty("blaze") && !this.potState.hasProperty("blaze")) {
       volDelta += 1;
     }
+    if (ingMeta.is_occult && !this.forensicMode) {
+      volDelta -= Number(this.cityEvent?.occult_calm || 0);
+    }
     this.potInstability = Math.max(0, this.potInstability + volDelta);
 
     if (this.potInstability >= this.getExplosionThreshold()) {
@@ -1184,7 +1225,141 @@ export class ShopEngine {
     };
   }
 
+  useApparatus(action) {
+    if (
+      this.phase !== "day" ||
+      this.forensicMode ||
+      this.apparatusLeft <= 0 ||
+      this.potIngredients.length === 0
+    ) {
+      return { ok: false, error: "apparatus_unavailable" };
+    }
+    if (action === "vent") {
+      if (this.potInstability <= 0) return { ok: false, error: "already_stable" };
+      this.apparatusLeft -= 1;
+      this.potInstability = Math.max(0, this.potInstability - 1);
+      return { ok: true, action: "vent", instability: this.potInstability };
+    }
+    if (action === "distill") {
+      const baseImpurities = ["aqua", "heat", "chill", "grease", "spirit", "metal", "crystal"];
+      const cur = this.potState.properties.slice();
+      if (cur.length <= 1) return { ok: false, error: "no_base_impurity" };
+      const target = baseImpurities.find((imp) => cur.includes(imp));
+      if (!target) return { ok: false, error: "no_base_impurity" };
+      this.apparatusLeft -= 1;
+      this.potState = MixtureState.fromProperties(
+        cur.filter((p) => p !== target),
+        this.potState.operationCount
+      );
+      return {
+        ok: true,
+        action: "distill",
+        removed: target,
+        properties: this.potState.properties.slice(),
+      };
+    }
+    return { ok: false, error: "unknown_action" };
+  }
+
+  performForensicAction(action) {
+    if (this.phase !== "day" || !this.forensicCase) {
+      return { ok: false, error: "no_active_case" };
+    }
+    if (action === "toggle") {
+      if (this.forensicCase.solved || this.forensicCase.failed) {
+        this.forensicMode = false;
+        this._clearPot();
+        return { ok: false, error: "case_closed" };
+      }
+      if (!this.forensicMode) {
+        for (const ing of this.potIngredients) {
+          if (this.stockById[ing] !== undefined) this.stockById[ing] += 1;
+        }
+        this.forensicMode = true;
+      } else {
+        this.forensicMode = false;
+      }
+      this._clearPot();
+      return { ok: true, forensicMode: this.forensicMode };
+    }
+    if (action === "clue") {
+      if (this.forensicCase.extra_clue_revealed) return { ok: false, error: "already_revealed" };
+      if (this.testDropsLeft <= 0) return { ok: false, error: "no_test_drops" };
+      this.testDropsLeft -= 1;
+      this.forensicCase.extra_clue_revealed = true;
+      return {
+        ok: true,
+        clue_ru: this.forensicCase.extra_clue_ru,
+        clue_en: this.forensicCase.extra_clue_en,
+      };
+    }
+    if (action === "submit") {
+      if (this.forensicCase.solved || this.forensicCase.failed) {
+        return { ok: false, error: "case_closed" };
+      }
+      if (this.potIngredients.length === 0) return { ok: false, error: "pot_empty" };
+      const ev = ForensicGenerator.evaluateReconstruction(
+        this.forensicCase,
+        this.potState.properties,
+        this.potIngredients,
+        this.potInstability,
+        this.catalogs.propertiesById
+      );
+      this._clearPot();
+      if (ev.matched) {
+        this.forensicCase.solved = true;
+        this.forensicMode = false;
+        const pay =
+          Number(this.forensicCase.reward_gold || 30) +
+          Number(ev.bonus_gold || 0) +
+          Number(this.cityEvent?.forensic_bonus_gold || 0);
+        const relief =
+          Number(this.forensicCase.suspicion_relief || 15) +
+          Number(this.cityEvent?.forensic_bonus_sus || 0);
+        this.gold += pay;
+        this.reputation = Math.max(0, Math.min(100, this.reputation + 10));
+        this.suspicion = Math.max(0, Math.min(100, this.suspicion - relief));
+        const item = {
+          day: this.day,
+          news_ru: `РАСКРЫТО (${this.forensicCase.title_ru}): Алхимик блестяще восстановил картину инцидента!`,
+          news_en: `SOLVED (${this.forensicCase.title_en}): The Heather Alley apothecary reconstructed the incident!`,
+          outcome: "forensic",
+        };
+        this.todayNews.push(item);
+        this.chronicleHistory.push(item);
+        return { ok: true, solved: true, pay, suspicion_relief: relief, eval: ev };
+      }
+      const rem = Number(this.forensicCase.attempts_left || 1) - 1;
+      this.forensicCase.attempts_left = rem;
+      this.forensicCase.last_diff_ru = ev.diff_ru;
+      this.forensicCase.last_diff_en = ev.diff_en;
+      if (rem <= 0) {
+        this.forensicCase.failed = true;
+        this.forensicMode = false;
+        const shopCfg = this.catalogs.balance?.shop || {};
+        this.gold = Math.max(0, this.gold - Number(shopCfg.forensic_fail_fine || 8));
+        this.reputation = Math.max(
+          0,
+          Math.min(100, this.reputation + Number(shopCfg.forensic_fail_rep ?? -10))
+        );
+        this.suspicion = Math.max(
+          0,
+          Math.min(
+            100,
+            this.suspicion +
+              this._scalePositiveSuspicion(Number(shopCfg.forensic_fail_suspicion || 12))
+          )
+        );
+        if (this.suspicion >= 100) this.phase = "defeat_arrest";
+        else if (this.reputation <= 0) this.phase = "defeat_reputation";
+      }
+      return { ok: true, solved: false, failed: rem <= 0, attempts_left: rem, eval: ev };
+    }
+    return { ok: false, error: "unknown_forensic_action" };
+  }
+
   getMatchingGuildBounty() {
+    if (this.forensicMode) return null;
     for (const b of this.dailyBounties) {
       if (
         !b.completed &&
@@ -1232,6 +1407,7 @@ export class ShopEngine {
   }
 
   serveCurrentVisitor() {
+    if (this.forensicMode) return { ok: false, error: "in_forensic_mode" };
     const vis = this.getCurrentVisitor();
     if (!vis) return { ok: false, error: "no_active_visitor" };
     if (this.potIngredients.length === 0) return { ok: false, error: "pot_empty" };
@@ -1241,17 +1417,21 @@ export class ShopEngine {
       this.potState.properties,
       this.potIngredients
     );
-    this._applyVisitorResolution(vis, res);
+    this._applyVisitorResolution(vis, res, this.potState.properties, this.potIngredients);
     this._clearPot();
     this._advanceVisitorOrNight();
     return { ok: true, resolution: res, phase: this.phase };
   }
 
   refuseCurrentVisitor() {
+    if (this.forensicMode) {
+      this.forensicMode = false;
+      this._clearPot();
+    }
     const vis = this.getCurrentVisitor();
     if (!vis) return { ok: false, error: "no_active_visitor" };
     const res = VisitorResolver.evaluateRefusal(vis);
-    this._applyVisitorResolution(vis, res);
+    this._applyVisitorResolution(vis, res, [], []);
     this._clearPot();
     this._advanceVisitorOrNight();
     return { ok: true, resolution: res, phase: this.phase };
@@ -1316,6 +1496,7 @@ export class ShopEngine {
     }
     this.day += 1;
     this.phase = "day";
+    this.forensicMode = false;
     if (this.reputation <= Number(shopCfg.low_rep_threshold || 25)) {
       this.suspicion = Math.max(
         0,
@@ -1325,8 +1506,7 @@ export class ShopEngine {
     this.todayNews = [];
     this.lastVisitorFeedback = null;
     this._clearPot();
-    this._buildDayVisitors();
-    this.dailyBounties = VisitorResolver.buildDailyBounties(this.world, this.day);
+    this._prepareDayContent();
     return { ok: true, phase: this.phase, day: this.day };
   }
 
@@ -1334,16 +1514,16 @@ export class ShopEngine {
     this.endlessMode = true;
     this.day += 1;
     this.phase = "day";
+    this.forensicMode = false;
     this.todayNews = [];
     this.lastVisitorFeedback = null;
     this._clearPot();
-    this._buildDayVisitors();
-    this.dailyBounties = VisitorResolver.buildDailyBounties(this.world, this.day);
+    this._prepareDayContent();
   }
 
   serialize() {
     return {
-      save_version: 4,
+      save_version: 5,
       seed: this.world?.seed || "48291",
       day: this.day,
       phase: this.phase,
@@ -1353,9 +1533,12 @@ export class ShopEngine {
       suspicion: this.suspicion,
       strikes: this.strikes,
       cleanStreak: this.cleanStreak,
+      totalQuestsServed: this.totalQuestsServed,
       stockById: { ...this.stockById },
       upgradesOwned: { ...this.upgradesOwned },
       dailyBounties: this.dailyBounties.map((b) => ({ ...b })),
+      forensicCase: this.forensicCase ? { ...this.forensicCase } : null,
+      cityEvent: this.cityEvent ? { ...this.cityEvent } : {},
       revealedOccult: { ...this.revealedOccult },
       discoveredRecipes: this.discoveredRecipes.slice(),
       todayNews: this.todayNews.slice(),
@@ -1367,16 +1550,18 @@ export class ShopEngine {
   }
 
   restore(data) {
-    if (!data || (data.save_version !== 3 && data.save_version !== 4)) return false;
+    if (!data || ![3, 4, 5].includes(Number(data.save_version))) return false;
     this.startNewRun(data.seed || "48291");
     this.day = Number(data.day || 1);
     this.phase = String(data.phase || "day");
     this.endlessMode = Boolean(data.endlessMode);
-    this.gold = Number(data.gold ?? 35);
+    this.gold = Number(data.gold ?? 38);
     this.reputation = Number(data.reputation ?? 50);
     this.suspicion = Number(data.suspicion ?? 15);
     this.strikes = Number(data.strikes ?? 0);
     this.cleanStreak = Number(data.cleanStreak ?? 0);
+    this.totalQuestsServed = Number(data.totalQuestsServed ?? 0);
+    this.forensicMode = false;
     this.stockById = { ...this.stockById, ...(data.stockById || {}) };
     this.upgradesOwned = { ...(data.upgradesOwned || {}) };
     this.revealedOccult = { ...(data.revealedOccult || {}) };
@@ -1385,15 +1570,33 @@ export class ShopEngine {
     this.chronicleHistory = Array.isArray(data.chronicleHistory) ? data.chronicleHistory : [];
     this._seenVisitorIds = { ...(data.seenVisitorIds || {}) };
     this.lastVisitorFeedback = data.lastVisitorFeedback || null;
-    this._buildDayVisitors();
-    this.dailyBounties = Array.isArray(data.dailyBounties)
-      ? data.dailyBounties
-      : VisitorResolver.buildDailyBounties(this.world, this.day);
+    this._prepareDayContent();
+    if (Array.isArray(data.dailyBounties) && data.dailyBounties.length > 0) {
+      this.dailyBounties = data.dailyBounties;
+    }
+    if (data.forensicCase) {
+      this.forensicCase = { ...data.forensicCase };
+    }
     this._visitorIdx = Math.max(
       0,
       Math.min(Number(data.visitorIdx || 0), Math.max(0, this._dayQueue.length - 1))
     );
     return true;
+  }
+
+  _prepareDayContent() {
+    const grammar = this.catalogs.questGrammar || {};
+    this.cityEvent = QuestComposer.rollCityEvent(this.world, grammar, this.day);
+    this._buildDayVisitors();
+    this.dailyBounties = VisitorResolver.buildDailyBounties(this.world, this.day);
+    this.forensicCase = ForensicGenerator.generateDailyCase(
+      this.world,
+      grammar,
+      this.catalogs.ingredientsList,
+      this.catalogs.ingredientsById,
+      this.day,
+      Number(this.catalogs.balance?.shop?.forensic_attempts_per_case || 2)
+    );
   }
 
   _scalePositiveSuspicion(delta) {
@@ -1410,10 +1613,20 @@ export class ShopEngine {
   }
 
   _triggerExplosion(reason) {
+    this._clearPot();
+    if (this.forensicMode) {
+      return {
+        ok: true,
+        exploded: true,
+        reason,
+        suspicion_added: 0,
+        suspicion: this.suspicion,
+        phase: this.phase,
+      };
+    }
     const rawPen = Number(this.catalogs.balance?.shop?.explosion_suspicion_penalty || 14);
     const pen = this._scalePositiveSuspicion(rawPen);
     this.suspicion = Math.max(0, Math.min(100, this.suspicion + pen));
-    this._clearPot();
     if (this.suspicion >= 100) {
       this.phase = "defeat_arrest";
     }
@@ -1432,8 +1645,13 @@ export class ShopEngine {
     return base + (this.upgradesOwned.upg_litmus ? 1 : 0);
   }
 
+  _apparatusPerVisitor() {
+    const base = Number(this.catalogs.balance?.shop?.free_apparatus_per_visitor ?? 1);
+    return base + (this.upgradesOwned.upg_retort ? 1 : 0);
+  }
+
   _buildDayVisitors() {
-    const perDay = Number(this.catalogs.balance?.shop?.visitors_per_day || 3);
+    const perDay = Number(this.catalogs.balance?.shop?.visitors_per_day || 4);
     const rng = new DeterministicRng(
       `${this.world.normalized_seed}::day_${this.day}`,
       this.world.generator_version
@@ -1446,19 +1664,36 @@ export class ShopEngine {
         if (!this._seenVisitorIds[v.id]) eligibleUnseen.push(v);
       }
     }
-    const shufNew = rng.shuffleCopy(eligibleUnseen);
-    const shufAny = rng.shuffleCopy(eligibleAny);
+    const shufStory = rng.shuffleCopy(eligibleUnseen.length > 0 ? eligibleUnseen : eligibleAny);
     this._dayQueue = [];
-    for (const c of shufNew) {
-      if (this._dayQueue.length >= perDay) break;
-      this._dayQueue.push(c);
+    if (shufStory.length > 0) {
+      this._dayQueue.push(shufStory[0]);
     }
-    for (const c2 of shufAny) {
+
+    const grammar = this.catalogs.questGrammar || {};
+    let slot = 1;
+    while (this._dayQueue.length < perDay && slot <= perDay + 4) {
+      const pvis = QuestComposer.composeProceduralVisitor(
+        this.world,
+        grammar,
+        this.catalogs.ingredientsById,
+        this.day,
+        slot,
+        this._seenVisitorIds
+      );
+      slot += 1;
+      if (pvis && !this._dayQueue.some((q) => q.id === pvis.id)) {
+        this._dayQueue.push(pvis);
+      }
+    }
+
+    for (const c2 of shufStory) {
       if (this._dayQueue.length >= perDay) break;
-      if (!this._dayQueue.includes(c2)) this._dayQueue.push(c2);
+      if (!this._dayQueue.some((q) => q.id === c2.id)) this._dayQueue.push(c2);
     }
     this._visitorIdx = 0;
     this.testDropsLeft = this._dropsPerVisitor();
+    this.apparatusLeft = this._apparatusPerVisitor();
   }
 
   _confiscateOneBottle() {
@@ -1471,22 +1706,40 @@ export class ShopEngine {
     return "";
   }
 
-  _applyVisitorResolution(vis, res) {
+  _applyVisitorResolution(vis, res, potProps = [], usedIngs = []) {
     this._seenVisitorIds[vis.id] = true;
+    this.totalQuestsServed += 1;
     const shopCfg = this.catalogs.balance?.shop || {};
 
-    let finalPay = Number(res.pay || 0);
-    if (finalPay > 0) {
+    let p = Number(res.pay || 0);
+    if (p > 0) {
       if (this.reputation >= Number(shopCfg.high_rep_threshold || 75)) {
-        finalPay = Math.round(finalPay * Number(shopCfg.high_rep_pay_mult || 1.2));
+        p *= Number(shopCfg.high_rep_pay_mult || 1.2);
       } else if (this.reputation <= Number(shopCfg.low_rep_threshold || 25)) {
-        finalPay = Math.round(finalPay * Number(shopCfg.low_rep_pay_mult || 0.75));
+        p *= Number(shopCfg.low_rep_pay_mult || 0.75);
+      }
+      const bonusProps = this.cityEvent?.bonus_props || [];
+      if (bonusProps.some((bp) => potProps.includes(bp))) {
+        p *= Number(this.cityEvent?.pay_mult || 1.0);
+      }
+      if (res.outcome === "twist" && this.cityEvent?.twist_mult) {
+        p *= Number(this.cityEvent.twist_mult);
+      }
+      p = Math.round(p);
+      if (res.outcome === "clean") p += Number(this.cityEvent?.pure_bonus || 0);
+      if (
+        Number(this.cityEvent?.occult_bonus || 0) > 0 &&
+        usedIngs.some((iid) => Boolean(this.catalogs.ingredientsById[iid]?.is_occult))
+      ) {
+        p += Number(this.cityEvent.occult_bonus);
       }
     }
+    const finalPay = Math.max(0, Math.round(p));
 
     let baseFine = Number(res.fine || 0);
-    if (baseFine > 0 && this.day > 2) {
-      baseFine += (this.day - 2) * 2;
+    if (baseFine > 0) {
+      baseFine += Number(this.cityEvent?.fine_delta || 0);
+      if (this.day > 2) baseFine += (this.day - 2) * 2;
     }
     let confiscatedIng = "";
     if (baseFine > 0) {
@@ -1499,7 +1752,11 @@ export class ShopEngine {
     }
 
     this.gold += finalPay;
-    this.reputation = Math.max(0, Math.min(100, this.reputation + Number(res.rep_delta || 0)));
+    let repAdd = Number(res.rep_delta || 0);
+    if (res.outcome === "clean" || res.outcome === "twist") {
+      repAdd += Number(this.cityEvent?.rep_bonus || 0);
+    }
+    this.reputation = Math.max(0, Math.min(100, this.reputation + repAdd));
     const susDelta = this._scalePositiveSuspicion(Number(res.suspicion_delta || 0));
     this.suspicion = Math.max(0, Math.min(100, this.suspicion + susDelta));
 
@@ -1539,7 +1796,7 @@ export class ShopEngine {
       fine: baseFine,
       strike_delta: strikeAdd,
       confiscated_ingredient: confiscatedIng,
-      rep_delta: res.rep_delta,
+      rep_delta: repAdd,
       suspicion_delta: susDelta,
       gift_ingredient: gift,
       reply_ru: res.reply_ru,
@@ -1566,6 +1823,7 @@ export class ShopEngine {
     }
     this._visitorIdx += 1;
     this.testDropsLeft = this._dropsPerVisitor();
+    this.apparatusLeft = this._apparatusPerVisitor();
     if (this._visitorIdx >= this._dayQueue.length) {
       this.phase = "night";
     }
@@ -1588,9 +1846,17 @@ export class ShopEngine {
 }
 
 export class CombinationSolver {
-  static findRecipesForVisitor(worldDef, ingredientsById, visitor, maxDepth = 4) {
+  static findRecipesForVisitor(
+    worldDef,
+    ingredientsById,
+    visitor,
+    maxDepth = 4,
+    maxResults = 3
+  ) {
     const banned = new Set(visitor.banned_ingredients || []);
-    const allIds = Object.keys(ingredientsById).filter((id) => !banned.has(id));
+    const allIds = Object.keys(ingredientsById)
+      .filter((id) => !banned.has(id))
+      .sort();
     const effMaxDepth = visitor.max_steps
       ? Math.min(maxDepth, Number(visitor.max_steps))
       : maxDepth;
@@ -1604,11 +1870,18 @@ export class CombinationSolver {
         props.push(worldDef.occult_secrets[bid].solo_property);
       }
       const st = MixtureState.fromProperties(props, 0);
-      queue.push({ state: st, seq: [bid], hasOcc: Boolean(meta.is_occult) });
+      const initInstab = Math.max(0, Number(meta.volatile || 0));
+      if (initInstab >= 3) continue;
+      queue.push({
+        state: st,
+        seq: [bid],
+        instab: initInstab,
+        hasOcc: Boolean(meta.is_occult),
+      });
     }
 
     const visited = new Set();
-    while (queue.length > 0 && results.length < 3) {
+    while (queue.length > 0 && results.length < maxResults) {
       const cur = queue.shift();
       const evalRes = VisitorResolver.evaluatePotionForVisitor(
         visitor,
@@ -1622,6 +1895,7 @@ export class CombinationSolver {
       if (cur.seq.length >= effMaxDepth) continue;
 
       for (const rid of allIds) {
+        const meta = ingredientsById[rid] || {};
         const step = ReactionRuleEngine.applyStep(
           cur.state,
           rid,
@@ -1631,18 +1905,388 @@ export class CombinationSolver {
         );
         if (!step.ok) continue;
         let nextSt = step.state;
-        const isOcc = Boolean(ingredientsById[rid]?.is_occult);
+        const isOcc = Boolean(meta.is_occult);
         if (isOcc && step.transitions.length === 0) {
           const sp = worldDef.occult_secrets?.[rid]?.solo_property || "glow";
-          nextSt = MixtureState.fromProperties(nextSt.properties.concat([sp]), nextSt.operationCount);
+          nextSt = MixtureState.fromProperties(
+            nextSt.properties.concat([sp]),
+            nextSt.operationCount
+          );
         }
+        let volD = Number(meta.volatile || 0);
+        if (nextSt.hasProperty("blaze") && !cur.state.hasProperty("blaze")) volD += 1;
+        const nextInstab = Math.max(0, cur.instab + volD);
+        if (nextInstab >= 3) continue;
+
         const nextOcc = cur.hasOcc || isOcc;
-        const vKey = `${nextSt.stateKey}@${cur.seq.length + 1}@${nextOcc ? 1 : 0}`;
+        const vKey = `${nextSt.stateKey}@${cur.seq.length + 1}@${nextInstab}@${nextOcc ? 1 : 0}`;
         if (visited.has(vKey)) continue;
         visited.add(vKey);
-        queue.push({ state: nextSt, seq: cur.seq.concat([rid]), hasOcc: nextOcc });
+        queue.push({
+          state: nextSt,
+          seq: cur.seq.concat([rid]),
+          instab: nextInstab,
+          hasOcc: nextOcc,
+        });
       }
     }
     return results;
+  }
+}
+
+const BAN_CANDIDATES = [
+  "spring_water",
+  "grape_spirit",
+  "wild_honey",
+  "ember_coal",
+  "frost_salt",
+  "firefly_dust",
+];
+
+export class QuestComposer {
+  static countQuestSpace(grammar) {
+    const pCnt = (grammar?.personas || []).length;
+    const dCnt = (grammar?.districts || []).length;
+    const sCnt = (grammar?.scenarios || []).length;
+    return Math.max(1, pCnt * dCnt * sCnt * 6);
+  }
+
+  static rollCityEvent(worldDef, grammar, day) {
+    const events = grammar?.city_events || [];
+    if (events.length === 0) return {};
+    const rng = new DeterministicRng(
+      `city_event|${worldDef.normalized_seed || "48291"}|d=${day}`,
+      worldDef.generator_version || "4.0.0"
+    );
+    return { ...events[rng.nextInt(events.length)] };
+  }
+
+  static composeProceduralVisitor(worldDef, grammar, ingredientsById, day, slotIdx, seenIds = {}) {
+    const personas = grammar?.personas || [];
+    const districts = grammar?.districts || [];
+    const scenarios = grammar?.scenarios || [];
+    if (personas.length === 0 || districts.length === 0 || scenarios.length === 0) return null;
+
+    const rng = new DeterministicRng(
+      `proc_quest|${worldDef.normalized_seed || "48291"}|d=${day}|s=${slotIdx}`,
+      worldDef.generator_version || "4.0.0"
+    );
+
+    for (let attempt = 0; attempt < 28; attempt++) {
+      const persona = personas[rng.nextInt(personas.length)];
+      const district = districts[rng.nextInt(districts.length)];
+      const scenario = scenarios[rng.nextInt(scenarios.length)];
+      const baseVis = QuestComposer._assembleBaseVisitor(persona, district, scenario, day);
+      const constrained = QuestComposer._attachVerifiedConstraint(
+        worldDef,
+        ingredientsById,
+        baseVis,
+        rng,
+        day,
+        seenIds
+      );
+      if (constrained) return constrained;
+    }
+    return null;
+  }
+
+  static hasValidRecipe(worldDef, ingredientsById, visitor, maxStepsCap = 4) {
+    return (
+      CombinationSolver.findRecipesForVisitor(worldDef, ingredientsById, visitor, maxStepsCap, 1)
+        .length > 0
+    );
+  }
+
+  static _assembleBaseVisitor(persona, district, scenario, day) {
+    const locRu = String(district.loc_ru || "");
+    const locEn = String(district.loc_en || "");
+    const symRu = String(scenario.symptom_ru || "").replace("{in_loc}", String(district.in_ru || ""));
+    const symEn = String(scenario.symptom_en || "").replace("{in_loc}", String(district.in_en || ""));
+    const bpay = Number(scenario.base_pay || 21) + Math.min(6, day - 1);
+    const tpay = Number(scenario.twist_pay || 36) + Math.min(8, day);
+
+    return {
+      id: `pq_${persona.id}_${district.id}_${scenario.id}`,
+      is_procedural: true,
+      day_min: 1,
+      task_type: "brew_order",
+      portrait: String(persona.portrait || "🧪"),
+      name_ru: `${persona.name_ru} · ${locRu}`,
+      name_en: `${persona.name_en} · ${locEn}`,
+      quote_ru: `«${symRu} ${scenario.ask_ru}»`,
+      quote_en: `"${symEn} ${scenario.ask_en}"`,
+      hint_ru: String(scenario.hint_ru || ""),
+      hint_en: String(scenario.hint_en || ""),
+      wanted: (scenario.wanted || []).slice(),
+      taboo: (scenario.taboo || []).slice(),
+      base_pay: bpay,
+      clean: {
+        pay: bpay,
+        rep: 6,
+        suspicion: 0,
+        reply_ru: String(scenario.clean_ru || ""),
+        reply_en: String(scenario.clean_en || ""),
+        news_ru: String(scenario.news_ru || "").replace("{loc}", locRu),
+        news_en: String(scenario.news_en || "").replace("{loc}", locEn),
+      },
+      tainted: {
+        pay: 6,
+        rep: -11,
+        suspicion: 12,
+        reply_ru: "«Тьфу, в склянке полно мутной примеси! Получишь лишь гроши за брак!»",
+        reply_en: '"Pah, full of murky side-effects! Pennies is all you get for tainted brew!"',
+        news_ru: `ЖАЛОБЫ (${locRu}): Горожане недовольны грязным осадком в зельях из переулка.`,
+        news_en: `COMPLAINTS (${locEn}): Locals grumble over murky impurities in alley potions.`,
+      },
+      twist: {
+        required: (scenario.twist_req || []).slice(),
+        pay: tpay,
+        rep: Number(scenario.twist_suspicion || 0) <= 0 ? 8 : 2,
+        suspicion: Number(scenario.twist_suspicion || 0),
+        reply_ru: String(scenario.twist_ru || ""),
+        reply_en: String(scenario.twist_en || ""),
+        news_ru: String(scenario.news_ru || "").replace("{loc}", locRu),
+        news_en: String(scenario.news_en || "").replace("{loc}", locEn),
+      },
+      refuse: {
+        rep: -3,
+        suspicion: 0,
+        reply_ru: "«Жаль! Пойду искать другую лавку до темноты…»",
+        reply_en: "\"Pity! I'll look for another shop before nightfall...\"",
+      },
+    };
+  }
+
+  static _attachVerifiedConstraint(worldDef, ingredientsById, baseVis, rng, day, seenIds) {
+    const maxMode = day >= 3 ? 6 : 5;
+    const startMode = rng.nextInt(maxMode + 1);
+    for (let offset = 0; offset <= maxMode; offset++) {
+      const mode = (startMode + offset) % (maxMode + 1);
+      const cand = QuestComposer._applyModeVariant(baseVis, mode, rng);
+      if (seenIds[cand.id]) continue;
+      if (QuestComposer.hasValidRecipe(worldDef, ingredientsById, cand, 4)) {
+        return cand;
+      }
+    }
+    return null;
+  }
+
+  static _applyModeVariant(baseVis, mode, rng) {
+    const v = JSON.parse(JSON.stringify(baseVis));
+    const baseId = v.id;
+    if (mode === 1) {
+      v.id = `${baseId}_p1`;
+      v.task_type = "exact_formula";
+      v.max_extra_properties = 1;
+      v.clean.pay += 5;
+    } else if (mode === 2) {
+      v.id = `${baseId}_p0`;
+      v.task_type = "exact_formula";
+      v.max_extra_properties = 0;
+      v.clean.pay += 9;
+    } else if (mode === 3) {
+      v.id = `${baseId}_s3`;
+      v.task_type = "step_limit";
+      v.max_steps = 3;
+      v.clean.pay += 5;
+    } else if (mode === 4) {
+      v.id = `${baseId}_s2`;
+      v.task_type = "step_limit";
+      v.max_steps = 2;
+      v.clean.pay += 9;
+    } else if (mode === 5) {
+      const banId = BAN_CANDIDATES[rng.nextInt(BAN_CANDIDATES.length)];
+      v.id = `${baseId}_no_${banId}`;
+      v.task_type = "forbidden_ingredient";
+      v.banned_ingredients = [banId];
+      v.clean.pay += 8;
+    } else if (mode === 6) {
+      v.id = `${baseId}_occ`;
+      v.task_type = "relic_assay";
+      v.requires_occult = true;
+      v.clean.pay += 12;
+    } else {
+      v.id = `${baseId}_std`;
+    }
+    return v;
+  }
+}
+
+export class ForensicGenerator {
+  static generateDailyCase(
+    worldDef,
+    grammar,
+    ingredientsList,
+    ingredientsById,
+    day,
+    maxAttempts = 2
+  ) {
+    const scenes = grammar?.forensic_scenes || [];
+    const districts = grammar?.districts || [];
+    if (scenes.length === 0 || districts.length === 0) return null;
+
+    const rng = new DeterministicRng(
+      `forensic|${worldDef.normalized_seed || "48291"}|d=${day}`,
+      worldDef.generator_version || "4.0.0"
+    );
+    const targetSteps = day <= 2 ? 2 : 3;
+    const sim = ForensicGenerator._pickCulpritSimulation(
+      worldDef,
+      ingredientsList,
+      ingredientsById,
+      rng,
+      targetSteps,
+      day >= 5
+    );
+    if (!sim) return null;
+
+    const scene = scenes[rng.nextInt(scenes.length)];
+    const district = districts[rng.nextInt(districts.length)];
+    const seq = sim.seq;
+    const baseMeta = ingredientsById[seq[0]] || {};
+    const lastMeta = ingredientsById[seq[seq.length - 1]] || {};
+
+    return {
+      id: `case_d${day}_${scene.id}`,
+      day,
+      title_ru: `${scene.title_ru} (${district.loc_ru})`,
+      title_en: `${scene.title_en} (${district.loc_en})`,
+      scene_ru: String(scene.scene_ru || "").replace("{in_loc}", String(district.in_ru || "")),
+      scene_en: String(scene.scene_en || "").replace("{in_loc}", String(district.in_en || "")),
+      residue_props: sim.props.slice(),
+      step_count: seq.length,
+      instability: sim.instab,
+      reactions_count: sim.reactions,
+      culprit_seq: seq.slice(),
+      clue_ru: `След основы на донце: «${baseMeta.name_ru || seq[0]}» (${baseMeta.icon || "💧"}).`,
+      clue_en: `Base trace on flask bottom: '${baseMeta.name_en || seq[0]}' (${baseMeta.icon || "💧"}).`,
+      extra_clue_revealed: false,
+      extra_clue_ru: `Химический соскоб (🔍): завершающий реагент — «${lastMeta.name_ru || seq[seq.length - 1]}»!`,
+      extra_clue_en: `Deep swab (🔍): the final reagent poured was '${lastMeta.name_en || seq[seq.length - 1]}'!`,
+      reward_gold: 26 + seq.length * 4,
+      suspicion_relief: 15,
+      attempts_left: maxAttempts,
+      solved: false,
+      failed: false,
+      last_diff_ru: "",
+      last_diff_en: "",
+    };
+  }
+
+  static evaluateReconstruction(caseData, potProps, potIngredients, potInstability, propertiesById) {
+    const expProps = StateCanonicalizer.canonicalize(caseData.residue_props || []);
+    const actProps = StateCanonicalizer.canonicalize(potProps || []);
+    const expSteps = Number(caseData.step_count || 2);
+    const expInstab = Number(caseData.instability || 0);
+
+    const sameSteps = potIngredients.length === expSteps;
+    const sameProps =
+      actProps.length === expProps.length && actProps.every((p, idx) => p === expProps[idx]);
+    const sameInstab = potInstability === expInstab;
+
+    if (sameSteps && sameProps && sameInstab) {
+      const exactOrder =
+        potIngredients.length === caseData.culprit_seq.length &&
+        potIngredients.every((id, idx) => id === caseData.culprit_seq[idx]);
+      return {
+        matched: true,
+        exact_order: exactOrder,
+        bonus_gold: exactOrder ? 8 : 0,
+        diff_ru: "Полное совпадение осадка, числа склянок и теплового следа!",
+        diff_en: "Exact match of residue properties, flask count, and instability trace!",
+      };
+    }
+
+    const ruParts = [];
+    const enParts = [];
+    if (!sameSteps) {
+      ruParts.push(`вливаний ${potIngredients.length} вместо ${expSteps}`);
+      enParts.push(`${potIngredients.length} pours instead of ${expSteps}`);
+    }
+    if (!sameInstab) {
+      ruParts.push(`след нагрева ${potInstability}⚡ вместо ${expInstab}⚡`);
+      enParts.push(`heat trace ${potInstability}⚡ vs ${expInstab}⚡`);
+    }
+    for (const ep of expProps) {
+      if (!actProps.includes(ep)) {
+        const pr = propertiesById?.[ep] || {};
+        ruParts.push(`нет свойства «${pr.name_ru || ep}»`);
+        enParts.push(`missing '${pr.name_en || ep}'`);
+      }
+    }
+    for (const ap of actProps) {
+      if (!expProps.includes(ap)) {
+        const pr = propertiesById?.[ap] || {};
+        ruParts.push(`лишний след «${pr.name_ru || ap}»`);
+        enParts.push(`extra trace '${pr.name_en || ap}'`);
+      }
+    }
+    return {
+      matched: false,
+      exact_order: false,
+      bonus_gold: 0,
+      diff_ru: `Реконструкция не сошлась: ${ruParts.join("; ")}.`,
+      diff_en: `Reconstruction mismatch: ${enParts.join("; ")}.`,
+    };
+  }
+
+  static _pickCulpritSimulation(
+    worldDef,
+    ingredientsList,
+    ingredientsById,
+    rng,
+    targetSteps,
+    allowOccult
+  ) {
+    const bases = [];
+    const reagents = [];
+    for (const ing of ingredientsList) {
+      if (ing.is_occult && !allowOccult) continue;
+      if (ing.is_base) bases.push(ing.id);
+      else reagents.push(ing.id);
+    }
+    for (let t = 0; t < 56; t++) {
+      const seq = [bases[rng.nextInt(bases.length)]];
+      for (let s = 1; s < targetSteps; s++) {
+        seq.push(reagents[rng.nextInt(reagents.length)]);
+      }
+      const sim = ForensicGenerator._simulateSequence(seq, ingredientsById, worldDef);
+      if (sim) return sim;
+    }
+    return null;
+  }
+
+  static _simulateSequence(seq, ingredientsById, worldDef) {
+    const firstMeta = ingredientsById[seq[0]] || {};
+    const sProps = (firstMeta.properties || []).slice();
+    if (firstMeta.is_occult) {
+      sProps.push(worldDef.occult_secrets?.[seq[0]]?.solo_property || "glow");
+    }
+    let state = MixtureState.fromProperties(sProps, 0);
+    let instab = Math.max(0, Number(firstMeta.volatile || 0));
+    if (instab >= 3) return null;
+    let reactions = 0;
+
+    for (let i = 1; i < seq.length; i++) {
+      const sid = seq[i];
+      const meta = ingredientsById[sid] || {};
+      const stepRes = ReactionRuleEngine.applyStep(state, sid, ingredientsById, worldDef.rules, 6);
+      if (!stepRes.ok) return null;
+      let nextSt = stepRes.state;
+      if (meta.is_occult && stepRes.transitions.length === 0) {
+        nextSt = MixtureState.fromProperties(
+          nextSt.properties.concat([worldDef.occult_secrets?.[sid]?.solo_property || "glow"]),
+          nextSt.operationCount
+        );
+      }
+      reactions += stepRes.transitions.length;
+      let volD = Number(meta.volatile || 0);
+      if (nextSt.hasProperty("blaze") && !state.hasProperty("blaze")) volD += 1;
+      instab = Math.max(0, instab + volD);
+      if (instab >= 3) return null;
+      state = nextSt;
+    }
+    if (reactions < 1 || state.properties.length === 0) return null;
+    return { seq, props: state.properties.slice(), instab, reactions };
   }
 }

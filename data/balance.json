@@ -8,10 +8,10 @@
     "validation_max_states": 5000
   },
   "shop": {
-    "starting_gold": 35,
+    "starting_gold": 38,
     "daily_rent": 12,
     "upgraded_daily_rent": 7,
-    "visitors_per_day": 3,
+    "visitors_per_day": 4,
     "guild_bounties_per_day": 2,
     "campaign_days": 7,
     "explosion_suspicion_penalty": 14,
@@ -30,6 +30,11 @@
     "bribe_cost": 18,
     "bribe_suspicion_reduction": 22,
     "free_test_drops_per_visitor": 1,
+    "free_apparatus_per_visitor": 1,
+    "forensic_attempts_per_case": 2,
+    "forensic_fail_fine": 8,
+    "forensic_fail_rep": -10,
+    "forensic_fail_suspicion": 12,
     "upgrades": [
       {
         "id": "upg_coil",
@@ -39,6 +44,15 @@
         "name_en": "Copper Cooling Coil",
         "desc_ru": "Порог взрыва котла повышен с 3 ⚡ до 4 ⚡.",
         "desc_en": "Raises cauldron explosion threshold from 3 ⚡ to 4 ⚡."
+      },
+      {
+        "id": "upg_retort",
+        "icon": "⚗️",
+        "cost": 24,
+        "name_ru": "Двойной алембик",
+        "name_en": "Twin Glass Alembic",
+        "desc_ru": "Даёт 2 заряда приборов (💧 Очистка / ❄️ Охлаждение) на гостя.",
+        "desc_en": "Grants 2 lab apparatus charges (💧 Filter / ❄️ Vent) per visitor."
       },
       {
         "id": "upg_chimney",
@@ -55,8 +69,8 @@
         "cost": 20,
         "name_ru": "Вечный лакмус",
         "name_en": "Eternal Litmus Crystal",
-        "desc_ru": "Даёт 2 бесплатные лакмусовые пробы на каждого гостя.",
-        "desc_en": "Grants 2 free Litmus test drops per visitor instead of 1."
+        "desc_ru": "Даёт 2 бесплатные пробы лакмуса/лупы (🔍) на гостя.",
+        "desc_en": "Grants 2 free Litmus / Forensic Magnifier (🔍) charges per visitor."
       },
       {
         "id": "upg_seal",

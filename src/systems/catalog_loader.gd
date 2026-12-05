@@ -27,6 +27,7 @@ static func load_all_catalogs(base_dir: String = "res://data") -> Dictionary:
 	var cats_doc: Dictionary = load_json_file(base_dir + "/reaction_categories.json")
 	var balance_doc: Dictionary = load_json_file(base_dir + "/balance.json")
 	var visitors_doc: Dictionary = load_json_file(base_dir + "/visitors.json")
+	var grammar_doc: Dictionary = load_json_file(base_dir + "/quest_grammar.json")
 	var ru_doc: Dictionary = load_json_file(base_dir + "/i18n/ru.json")
 	var en_doc: Dictionary = load_json_file(base_dir + "/i18n/en.json")
 
@@ -69,6 +70,7 @@ static func load_all_catalogs(base_dir: String = "res://data") -> Dictionary:
 		"reaction_categories_list": reaction_cats_list,
 		"reaction_categories_by_id": reaction_categories_by_id,
 		"visitors_list": visitors_list,
+		"quest_grammar": grammar_doc if grammar_doc != null else {},
 		"i18n": {
 			"ru": ru_doc if ru_doc != null else {},
 			"en": en_doc if en_doc != null else {},
