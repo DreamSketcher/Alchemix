@@ -89,9 +89,21 @@ jobs:
 
       - name: Import project & export Android APK
         run: |
-          set -euo pipefail
-          xvfb-run -a ./godot --headless --import 2>&1 | tee -a godot_export.log
-          xvfb-run -a ./godot --headless --export-release "Android" "$APK_PATH" 2>&1 | tee -a godot_export.log
+          set -uo pipefail
+          xvfb-run -a ./godot --headless --import > import.log 2>&1
+          xvfb-run -a ./godot --headless --export-release "Android" "$APK_PATH" > export.log 2>&1
+          code=$?
+          cat export.log
+          if [ "$code" -ne 0 ]; then
+            {
+              echo "## ❌ Godot Android export failed (exit $code)"
+              echo ""
+              echo '```'
+              tail -n 50 export.log
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$code"
+          fi
           ls -la build/android/
           echo "APK size: $(stat -c%s "$APK_PATH") bytes"
 
