@@ -35,19 +35,33 @@ static func load_all_catalogs(base_dir: String = "res://data") -> Dictionary:
 	var prop_categories: Dictionary = props_doc.get("categories", {}) if props_doc != null else {}
 	var ingredients_list: Array = ings_doc.get("ingredients", []) if ings_doc != null else []
 	var ing_categories: Dictionary = ings_doc.get("categories", {}) if ings_doc != null else {}
+	var ing_classes_raw: Array = ings_doc.get("classes", []) if ings_doc != null else []
 	var reaction_cats_list: Array = cats_doc.get("categories", []) if cats_doc != null else []
 	var visitors_list: Array = visitors_doc.get("visitors", []) if visitors_doc != null else []
+
+	var ing_classes_list: Array = ing_classes_raw.duplicate(true)
+	ing_classes_list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a.get("order", 99)) < int(b.get("order", 99))
+	)
+	var ing_classes_by_id: Dictionary = {}
+	for cls_def in ing_classes_list:
+		ing_classes_by_id[str(cls_def.get("id", ""))] = cls_def
 
 	var properties_by_id: Dictionary = {}
 	for p in properties_list:
 		properties_by_id[str(p.get("id", ""))] = p
 
 	var ingredients_by_id: Dictionary = {}
+	var ingredients_by_class: Dictionary = {}
 	var base_ingredient_ids: Array[String] = []
 	var all_ingredient_ids: Array[String] = []
 	for ing in ingredients_list:
 		var iid: String = str(ing.get("id", ""))
+		var cid: String = str(ing.get("class_id", ing.get("category", "reagent")))
 		ingredients_by_id[iid] = ing
+		if not ingredients_by_class.has(cid):
+			ingredients_by_class[cid] = []
+		ingredients_by_class[cid].append(ing)
 		all_ingredient_ids.append(iid)
 		if bool(ing.get("is_base", false)):
 			base_ingredient_ids.append(iid)
@@ -65,6 +79,9 @@ static func load_all_catalogs(base_dir: String = "res://data") -> Dictionary:
 		"ingredients_list": ingredients_list,
 		"ingredients_by_id": ingredients_by_id,
 		"ingredient_categories": ing_categories,
+		"ingredient_classes_list": ing_classes_list,
+		"ingredient_classes_by_id": ing_classes_by_id,
+		"ingredients_by_class": ingredients_by_class,
 		"base_ingredient_ids": base_ingredient_ids,
 		"all_ingredient_ids": all_ingredient_ids,
 		"reaction_categories_list": reaction_cats_list,

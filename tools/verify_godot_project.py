@@ -178,22 +178,33 @@ def main() -> int:
 
     props = props_doc["properties"]
     ings = ings_doc["ingredients"]
+    ing_classes = ings_doc.get("classes", [])
+    class_ids = {c["id"] for c in ing_classes}
     visitors = visitors_doc["visitors"]
     occult_ings = [i for i in ings if i.get("is_occult")]
     base_ings = [i for i in ings if i.get("is_base")]
+    prop_ids = {p["id"] for p in props}
 
     if wcfg.get("edition") != "shady_apothecary":
         errors.append("Expected world_config.edition == 'shady_apothecary'")
-    if len(ings) != wcfg["ingredients_count"] or len(ings) != 16:
-        errors.append(f"Expected 16 ingredients, got {len(ings)}")
-    if len(base_ings) != 5:
-        errors.append(f"Expected 5 liquid bases, got {len(base_ings)}")
-    if len(occult_ings) != wcfg["occult_seed_ingredients_count"] or len(occult_ings) != 4:
-        errors.append(f"Expected 4 Seed occult relics, got {len(occult_ings)}")
-    if len(props) != wcfg["properties_count"] or len(props) != 22:
-        errors.append(f"Expected 22 vivid properties, got {len(props)}")
-    if len(visitors) < 30:
-        errors.append(f"Expected >= 30 handcrafted visitors with varied task constraints, got {len(visitors)}")
+    if len(ing_classes) != wcfg.get("classes_count", 6) or len(ing_classes) < 6:
+        errors.append(f"Expected >= 6 ingredient classes, got {len(ing_classes)}")
+    if len(ings) != wcfg["ingredients_count"] or len(ings) != 28:
+        errors.append(f"Expected 28 ingredients, got {len(ings)}")
+    if len(base_ings) != 6:
+        errors.append(f"Expected 6 liquid bases, got {len(base_ings)}")
+    if len(occult_ings) != wcfg["occult_seed_ingredients_count"] or len(occult_ings) != 6:
+        errors.append(f"Expected 6 Seed occult relics, got {len(occult_ings)}")
+    if len(props) != wcfg["properties_count"] or len(props) != 26:
+        errors.append(f"Expected 26 vivid properties, got {len(props)}")
+    for ing in ings:
+        if ing.get("class_id") not in class_ids:
+            errors.append(f"Ingredient {ing.get('id')} has invalid class_id '{ing.get('class_id')}'")
+        for ip in ing.get("properties", []):
+            if ip not in prop_ids:
+                errors.append(f"Ingredient {ing.get('id')} references unknown property '{ip}'")
+    if len(visitors) < 36:
+        errors.append(f"Expected >= 36 handcrafted visitors with varied task constraints, got {len(visitors)}")
     task_types_found = {v.get("task_type", "brew_order") for v in visitors}
     expected_task_types = {
         "brew_order",
@@ -215,15 +226,14 @@ def main() -> int:
         errors.append(f"RU/EN i18n key mismatch: {diff}")
 
     grammar = json.loads((ROOT / "data" / "quest_grammar.json").read_text(encoding="utf-8"))
-    prop_ids = {p["id"] for p in props}
     q_space = (
         len(grammar.get("personas", []))
         * len(grammar.get("districts", []))
         * len(grammar.get("scenarios", []))
         * 7
     )
-    if q_space < 50000:
-        errors.append(f"Expected >= 50000 combinatorial quests in quest_grammar.json, got {q_space}")
+    if q_space < 60000:
+        errors.append(f"Expected >= 60000 combinatorial quests in quest_grammar.json, got {q_space}")
     if len(grammar.get("forensic_scenes", [])) < 6:
         errors.append("Expected >= 6 forensic incident scene templates")
     nem_profiles = grammar.get("nemesis_profiles", [])

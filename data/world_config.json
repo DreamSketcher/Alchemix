@@ -1,6 +1,6 @@
 {
   "generator_version": "4.0.0",
-  "ruleset_version": "6.0.0",
+  "ruleset_version": "7.0.0",
   "edition": "shady_apothecary",
   "default_seed": "48291",
   "preset_seeds": [
@@ -9,10 +9,11 @@
     "AURORA-7",
     "ЧУМА-1665"
   ],
-  "ingredients_count": 16,
-  "known_ingredients_count": 12,
-  "occult_seed_ingredients_count": 4,
-  "properties_count": 22,
+  "classes_count": 6,
+  "ingredients_count": 28,
+  "known_ingredients_count": 22,
+  "occult_seed_ingredients_count": 6,
+  "properties_count": 26,
   "max_mixture_properties": 6,
   "max_pot_steps": 5,
   "explosion_instability_threshold": 3,
@@ -20,7 +21,7 @@
   "visitors_per_day": 4,
   "guild_bounties_per_day": 2,
   "campaign_days": 7,
-  "starting_gold": 38,
+  "starting_gold": 42,
   "daily_rent": 12,
   "starting_reputation": 50,
   "starting_suspicion": 15,

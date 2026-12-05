@@ -46,34 +46,35 @@ const ARCHETYPE_LABELS = {
 const NATURAL_CHEATSHEET = {
   ru: [
     "💧 Вода → затем 🔥 Уголь = 🌫 Густой туман (0 примесей! А вода поверх жара = 💨 Едкий дым)",
-    "🛢 Масло + 🔥 Уголь = 🔥 Жидкое пламя",
-    "🧪 Купорос + ⚙️ Железо = 🧪 Коррозия (эталонно чисто, 0 примесей!)",
-    "💧 Вода + 🌋 Сера = 🧪 Едкость + 💨 Дым (а ❄️ Морозная соль убирает Дым в Кристалл и гасит ⚡!)",
-    "🍯 Мёд + ❄️ Морозная соль = 💎 Очищение (снимает Яд и Кислоту)",
-    "🍷 Спирт + 🌿 Сон-трава = 🌀 Забвение (0 примесей!)",
-    "🍄 Поганка + 🌿 Сон-трава = 💀 Мнимая смерть (убирает смертельный Яд!)",
-    "🌫 Туман + ✨ Светлячки + ❄️ Морозная соль = 👤 Незримость (гасит Свечение!)",
-    "🍷 Спирт + 🍯 Мёд + ✨ Светлячки = 👁 Сыворотка правды",
-    "🛢 Масло + ⚙️ Железо + ✨ Светлячки = 🪙 Ложное золото",
+    "💧 Вода + 🧱 Известь = 🔥 Жар без угля | 🧪 Купорос + 🧱 Известь = 💎 Кристалл",
+    "🫒 Масло + 🧱 Известь (или ⚙️ Железо + 💎 Кварц) = 🛡️ Каменный оберег",
+    "🪞 Ртутная роса → затем 🔥 Уголь (или ✨ Светлячки + 💎 Кварц) = 🌌 Звёздный эфир",
+    "🌿 Сон-трава + 🌻 Солнечный лепесток (или 🍶 Спирт + 🕷️ Яд тарантула) = ⚡ Ярый тонус",
+    "☠️ Поганка + 🌾 Болотная полынь = 🕊 Очищение без Стужи | ☠️ Поганка + 🌿 Сон-трава = ⚰ Мнимая смерть",
+    "🧪 Купорос + ⚙️ Железо = 🗝 Коррозия (+ 🪵 Плакучая кора = 🛡️ Оберег + 💚 Целебность)",
+    "🍶 Спирт + 🌿 Сон-трава = 🌀 Забвение | 🌫 Туман + 🐋 Серая амбра = 👁 Незримость",
+    "🍶 Спирт + 🍯 Мёд + ✨ Светлячки (или 🍶 Спирт + 🌌 Эфир + 🌾 Полынь) = ⚖ Сыворотка правды",
+    "🫒 Масло + ⚙️ Железо + ✨ Светлячки = 🪙 Ложное золото",
   ],
   en: [
-    "💧 Water → then 🔥 Coal = 🌫 Dense Mist (0 extras! Pouring water onto active heat = 💨 Smoke)",
-    "🛢 Oil + 🔥 Coal = 🔥 Liquid Blaze",
-    "🧪 Vitriol + ⚙️ Iron = 🧪 Corrosion (pure 0 extras!)",
-    "💧 Water + 🌋 Sulfur = 🧪 Acid + 💨 Smoke (❄️ Frost Salt clears Smoke -> Crystal & cools ⚡!)",
-    "🍯 Honey + ❄️ Frost Salt = 💎 Purification (cleanses Poison & Acid)",
-    "🍷 Spirit + 🌿 Dreamleaf = 🌀 Oblivion (0 extras!)",
-    "🍄 Toadstool + 🌿 Dreamleaf = 💀 Feigned Death (neutralizes lethal Poison!)",
-    "🌫 Mist + ✨ Firefly + ❄️ Frost Salt = 👤 Invisibility (quenches Glow!)",
-    "🍷 Spirit + 🍯 Honey + ✨ Firefly = 👁 Truth Serum",
-    "🛢 Oil + ⚙️ Iron + ✨ Firefly = 🪙 Fool's Gold",
+    "💧 Water → then 🔥 Coal = 🌫 Dense Mist (0 extras! Water onto active heat = 💨 Smoke)",
+    "💧 Water + 🧱 Quicklime = 🔥 Safe Heat | 🧪 Vitriol + 🧱 Quicklime = 💎 Crystal",
+    "🫒 Oil + 🧱 Quicklime (or ⚙️ Iron + 💎 Moon Quartz) = 🛡️ Stone Ward",
+    "🪞 Quicksilver Dew → then 🔥 Coal (or ✨ Firefly + 💎 Quartz) = 🌌 Astral Aether",
+    "🌿 Dreamleaf + 🌻 Sun Petal (or 🍶 Spirit + 🕷️ Tarantula Venom) = ⚡ Fierce Vigor",
+    "☠️ Toadstool + 🌾 Marsh Wormwood = 🕊 Warm Purification | ☠️ Toadstool + 🌿 Dreamleaf = ⚰ Feigned Death",
+    "🧪 Vitriol + ⚙️ Iron = 🗝 Corrosion (+ 🪵 Weeping Bark = 🛡️ Ward + 💚 Remedy)",
+    "🍶 Spirit + 🌿 Dreamleaf = 🌀 Oblivion | 🌫 Mist + 🐋 Ambergris = 👁 Invisibility",
+    "🍶 Spirit + 🍯 Honey + ✨ Firefly (or 🍶 Spirit + 🌌 Aether + 🌾 Wormwood) = ⚖ Truth Serum",
+    "🫒 Oil + ⚙️ Iron + ✨ Firefly = 🪙 Fool's Gold",
   ],
 };
 
 let catalogs = null;
 let shop = null;
 let locale = "ru";
-let shelfFilter = "all";
+let shelfFilter = "bases";
+let marketClassFilter = "all";
 let sfxEnabled = true;
 let audioCtx = null;
 let toastTimer = null;
@@ -196,6 +197,11 @@ async function loadCatalogs() {
   for (const p of propsDoc.properties || []) propertiesById[p.id] = p;
   const ingredientsById = {};
   for (const ing of ingsDoc.ingredients || []) ingredientsById[ing.id] = ing;
+  const ingredientClassesList = (ingsDoc.classes || [])
+    .slice()
+    .sort((a, b) => Number(a.order || 99) - Number(b.order || 99));
+  const ingredientClassesById = {};
+  for (const cls of ingredientClassesList) ingredientClassesById[cls.id] = cls;
 
   return {
     worldConfig,
@@ -203,6 +209,8 @@ async function loadCatalogs() {
     propertiesById,
     ingredientsList: ingsDoc.ingredients || [],
     ingredientsById,
+    ingredientClassesList,
+    ingredientClassesById,
     visitorsList: visitorsDoc.visitors || [],
     questGrammar,
     balance,
@@ -701,45 +709,108 @@ function previewHoverReaction(ingId) {
       : `+ "${ingName(ingId)}" → pot becomes: ${resProps}`;
 }
 
+function getOrderedIngredientClasses() {
+  if (catalogs.ingredientClassesList && catalogs.ingredientClassesList.length > 0) {
+    return catalogs.ingredientClassesList;
+  }
+  return [
+    { id: "bases", icon: "🫙", color: "#38bdf8", tint: "rgba(56,189,248,0.14)", short_ru: "Основы", short_en: "Bases", name_ru: "Основы", name_en: "Bases" },
+    { id: "minerals", icon: "⛏️", color: "#2dd4bf", tint: "rgba(45,212,191,0.14)", short_ru: "Руды", short_en: "Minerals", name_ru: "Руды", name_en: "Minerals" },
+    { id: "occult", icon: "🔮", color: "#c084fc", tint: "rgba(192,132,252,0.16)", short_ru: "Seed", short_en: "Relics", name_ru: "Seed", name_en: "Relics" },
+  ];
+}
+
 function renderBottleShelves(vis) {
   document.getElementById("shelf-title").textContent = t("shelf_title");
   document.getElementById("litmus-indicator").textContent = `🔍${shop.testDropsLeft}`;
 
-  const filterLabels =
-    locale === "ru"
-      ? { all: "Все", base: "Основы", reagent: "Травы", occult: "Seed" }
-      : { all: "All", base: "Bases", reagent: "Herbs", occult: "Seed" };
-  document.querySelectorAll("#shelf-filters .filter-pill").forEach((btn) => {
-    const f = btn.dataset.filter;
-    btn.textContent = filterLabels[f] || f;
-    btn.classList.toggle("active", f === shelfFilter);
-  });
+  const classesList = getOrderedIngredientClasses();
+  if (shelfFilter !== "all" && !classesList.some((c) => c.id === shelfFilter)) {
+    shelfFilter = classesList[0]?.id || "all";
+  }
+
+  const allBtn = document.getElementById("btn-shelf-all");
+  if (allBtn) {
+    allBtn.textContent = `⊞ ${t("shelf_all_classes")}`;
+    allBtn.classList.toggle("active", shelfFilter === "all");
+  }
+
+  const isFreeSample = shop.forensicMode;
+  const classGrid = document.getElementById("shelf-class-grid");
+  classGrid.innerHTML = "";
+
+  for (const cls of classesList) {
+    const clsItems = catalogs.ingredientsList.filter(
+      (i) => (i.class_id || i.category) === cls.id
+    );
+    const totalStock = clsItems.reduce((sum, i) => sum + (shop.stockById[i.id] || 0), 0);
+    const miniIcons = clsItems
+      .slice(0, 6)
+      .map((i) => `<span>${i.icon || "🧪"}</span>`)
+      .join("");
+    const overflowHtml =
+      clsItems.length > 6 ? `<span class="class-tile-more">+${clsItems.length - 6}</span>` : "";
+
+    const tile = document.createElement("button");
+    tile.type = "button";
+    tile.className = `class-square-tile ${shelfFilter === cls.id ? "active" : ""}`;
+    tile.style.setProperty("--cls-color", cls.color || "#d4a445");
+    tile.style.setProperty("--cls-tint", cls.tint || "rgba(212,164,69,0.14)");
+    tile.title = `${cls[`name_${locale}`] || cls.name_ru}: ${
+      cls[`desc_${locale}`] || cls.desc_ru || ""
+    }`;
+
+    tile.innerHTML = `
+      <div class="class-tile-top">
+        <span class="class-tile-crest">${cls.icon || "⚗️"}</span>
+        <span class="class-tile-stock">${isFreeSample ? "∞" : `×${totalStock}`}</span>
+      </div>
+      <div class="class-tile-mini-items">${miniIcons}${overflowHtml}</div>
+      <div class="class-tile-label">${cls[`short_${locale}`] || cls.short_ru || cls.id}</div>
+    `;
+
+    tile.addEventListener("click", () => {
+      shelfFilter = shelfFilter === cls.id ? "all" : cls.id;
+      renderBottleShelves(shop.forensicMode ? null : shop.getCurrentVisitor());
+    });
+    classGrid.appendChild(tile);
+  }
 
   const bannedSet = new Set(vis?.banned_ingredients || []);
   const container = document.getElementById("shelves-container");
   container.innerHTML = "";
 
-  const groups = [
-    { id: "base", title: t("shelf_bases") },
-    { id: "reagent", title: t("shelf_reagents") },
-    { id: "occult", title: t("shelf_occult") },
-  ];
+  for (const cls of classesList) {
+    if (shelfFilter !== "all" && shelfFilter !== cls.id) continue;
+    const items = catalogs.ingredientsList.filter(
+      (i) => (i.class_id || i.category) === cls.id
+    );
+    if (items.length === 0) continue;
 
-  for (const grp of groups) {
-    if (shelfFilter !== "all" && shelfFilter !== grp.id) continue;
-    const items = catalogs.ingredientsList.filter((i) => i.category === grp.id);
     const wrap = document.createElement("div");
     const heading = document.createElement("div");
     heading.className = "shelf-group-title";
-    heading.textContent = grp.title;
+    heading.style.color = cls.color || "var(--brass-bright)";
+    heading.innerHTML = `
+      <span>${cls.icon || "⚗️"} ${cls[`name_${locale}`] || cls.name_ru}</span>
+      <span style="font-size:0.66rem;color:var(--text-muted);">${items.length} ${
+        locale === "ru" ? "шт." : "types"
+      }</span>
+    `;
     wrap.appendChild(heading);
+
+    if (shelfFilter === cls.id && (cls[`desc_${locale}`] || cls.desc_ru)) {
+      const desc = document.createElement("div");
+      desc.className = "shelf-group-desc";
+      desc.textContent = cls[`desc_${locale}`] || cls.desc_ru;
+      wrap.appendChild(desc);
+    }
 
     const grid = document.createElement("div");
     grid.className = "shelf-cards-grid";
 
     for (const ing of items) {
       const qty = shop.stockById[ing.id] || 0;
-      const isFreeSample = shop.forensicMode;
       const isOcc = Boolean(ing.is_occult);
       const isKnownOcc = Boolean(shop.revealedOccult[ing.id]);
       const isBanned = bannedSet.has(ing.id);
@@ -748,51 +819,50 @@ function renderBottleShelves(vis) {
       card.className = `bottle-card ${isOcc ? "bottle-occult" : ""} ${
         isBanned ? "bottle-banned" : ""
       } ${!isFreeSample && qty <= 0 ? "bottle-empty" : ""}`;
+      card.style.setProperty("--cls-color", cls.color || "#d4a445");
+      card.style.setProperty("--cls-tint", cls.tint || "rgba(212,164,69,0.12)");
       card.title = ing[`description_${locale}`] || ing.description_ru;
 
-      let propsHtml = "";
+      let topVolHtml = "";
       if (isBanned) {
-        propsHtml += `<span class="mini-vol hot">🚫 ${
-          locale === "ru" ? "Запрет!" : "Banned!"
-        }</span>`;
+        topVolHtml = `<span class="mini-vol hot">🚫</span>`;
+      } else if (ing.volatile > 0) {
+        topVolHtml = `<span class="mini-vol hot">⚡+${ing.volatile}</span>`;
+      } else if (ing.volatile < 0) {
+        topVolHtml = `<span class="mini-vol cool">❄️${ing.volatile}</span>`;
       }
+
+      let propsHtml = "";
       if (isOcc && !isKnownOcc) {
-        propsHtml += `<span class="mini-prop" style="border-left-color:#c084fc;color:#e9d5ff;">${t(
-          "occult_unknown"
-        )}</span>`;
+        propsHtml = `<span class="mini-prop" style="border-left-color:#c084fc;color:#e9d5ff;">??? Seed</span>`;
       } else if (isOcc && isKnownOcc) {
         const sec = shop.world.occult_secrets[ing.id] || {};
-        propsHtml += `<span class="mini-prop" style="border-left-color:#c084fc;color:#f3e8ff;">${propName(
-          sec.trigger_property
-        )}→<b>${propName(sec.gift_property)}</b></span>`;
+        propsHtml = `<span class="mini-prop" style="border-left-color:#c084fc;color:#f3e8ff;">${
+          catalogs.propertiesById[sec.trigger_property]?.symbol || ""
+        }→<b>${propName(sec.gift_property)}</b></span>`;
       } else {
-        propsHtml += (ing.properties || [])
+        propsHtml = (ing.properties || [])
           .map((pid) => {
-            const col = catalogs.propertiesById[pid]?.color || "#d4a445";
-            return `<span class="mini-prop" style="border-left-color:${col}">${propName(
-              pid
-            )}</span>`;
+            const pMeta = catalogs.propertiesById[pid] || {};
+            return `<span class="mini-prop" style="border-left-color:${
+              pMeta.color || "#d4a445"
+            }">${pMeta.symbol || ""}${propName(pid)}</span>`;
           })
           .join("");
       }
 
-      if (ing.volatile > 0) {
-        propsHtml += `<span class="mini-vol hot">⚡+${ing.volatile}</span>`;
-      } else if (ing.volatile < 0) {
-        propsHtml += `<span class="mini-vol cool">❄️${ing.volatile}</span>`;
-      }
-
       card.innerHTML = `
         <div class="bottle-top">
-          <div class="bottle-title-wrap">
-            <span class="bottle-icon">${ing.icon || "🧪"}</span>
-            <span class="bottle-name">${ingName(ing.id)}</span>
-          </div>
+          <span class="bottle-class-tag">${cls.icon || "•"}${topVolHtml}</span>
           <span class="stock-badge ${!isFreeSample && qty <= 0 ? "zero" : ""}">${
             isFreeSample ? "∞" : `×${qty}`
           }</span>
         </div>
-        <div class="bottle-props-line">${propsHtml}</div>
+        <div class="bottle-center-socket">${ing.icon || "🧪"}</div>
+        <div class="bottle-bottom">
+          <span class="bottle-name">${ingName(ing.id)}</span>
+          <div class="bottle-props-line">${propsHtml}</div>
+        </div>
       `;
 
       card.addEventListener("mouseenter", () => previewHoverReaction(ing.id));
@@ -801,22 +871,19 @@ function renderBottleShelves(vis) {
       if (isOcc && !isKnownOcc && shop.testDropsLeft > 0) {
         const litBtn = document.createElement("button");
         litBtn.type = "button";
-        litBtn.className = "litmus-mini-btn";
-        litBtn.textContent =
-          locale === "ru" ? "🔍 Проба лакмусом (бесплатно)" : "🔍 Free Litmus Reveal";
+        litBtn.className = "litmus-corner-btn";
+        litBtn.title =
+          locale === "ru" ? "🔍 Бесплатная проба лакмусом" : "🔍 Free Litmus Reveal";
+        litBtn.textContent = "🔍";
         litBtn.addEventListener("click", (ev) => {
           ev.stopPropagation();
           const res = shop.testOccultWithLitmus(ing.id);
           if (res.ok && res.secret) {
             playSfx("react");
             showToast(
-              locale === "ru"
-                ? `🔮 ${ingName(ing.id)}: ${propName(res.secret.trigger_property)} → ${propName(
-                    res.secret.gift_property
-                  )}!`
-                : `🔮 ${ingName(ing.id)}: ${propName(res.secret.trigger_property)} → ${propName(
-                    res.secret.gift_property
-                  )}!`
+              `🔮 ${ingName(ing.id)}: ${propName(res.secret.trigger_property)} → ${propName(
+                res.secret.gift_property
+              )}!`
             );
             saveToStorage();
             renderAll();
@@ -1050,18 +1117,50 @@ function renderNightPhase() {
     upgGrid.appendChild(uCard);
   }
 
-  // Night Peddler Stock
+  // Night Peddler Stock (grouped/filtered by Alchemical Classes)
   document.getElementById("market-title").textContent = t("market_title");
+  const mClassBar = document.getElementById("market-class-bar");
+  const classesList = getOrderedIngredientClasses();
+  if (mClassBar) {
+    mClassBar.innerHTML = "";
+    const allChip = document.createElement("button");
+    allChip.type = "button";
+    allChip.className = `filter-pill ${marketClassFilter === "all" ? "active" : ""}`;
+    allChip.textContent = `⊞ ${t("shelf_all_classes")}`;
+    allChip.addEventListener("click", () => {
+      marketClassFilter = "all";
+      renderNightPhase();
+    });
+    mClassBar.appendChild(allChip);
+
+    for (const cls of classesList) {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = `filter-pill ${marketClassFilter === cls.id ? "active" : ""}`;
+      chip.textContent = `${cls.icon} ${cls[`short_${locale}`] || cls.short_ru}`;
+      chip.addEventListener("click", () => {
+        marketClassFilter = cls.id;
+        renderNightPhase();
+      });
+      mClassBar.appendChild(chip);
+    }
+  }
+
   const mGrid = document.getElementById("market-grid");
   mGrid.innerHTML = "";
   for (const ing of catalogs.ingredientsList) {
+    const cid = ing.class_id || ing.category;
+    if (marketClassFilter !== "all" && cid !== marketClassFilter) continue;
+    const clsMeta = catalogs.ingredientClassesById?.[cid] || {};
     const qty = shop.stockById[ing.id] || 0;
     const cost = shop.getIngredientBuyCost(ing.id);
     const row = document.createElement("div");
     row.className = "market-item";
+    row.style.borderLeft = `3px solid ${clsMeta.color || "#d4a445"}`;
     row.innerHTML = `
       <div style="min-width:0;">
-        <div style="font-weight:700;font-size:0.8rem;">
+        <div style="font-weight:700;font-size:0.78rem;">
+          <span title="${clsMeta[`name_${locale}`] || ""}">${clsMeta.icon || ""}</span>
           ${ing.icon || "•"} ${ingName(ing.id)} <span style="color:var(--brass-bright)">(×${qty})</span>
         </div>
       </div>
@@ -1653,12 +1752,13 @@ function wireEvents() {
     renderAll();
   });
 
-  document.querySelectorAll("#shelf-filters .filter-pill").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      shelfFilter = btn.dataset.filter || "all";
-      renderBottleShelves(shop.getCurrentVisitor());
+  const allShelfBtn = document.getElementById("btn-shelf-all");
+  if (allShelfBtn) {
+    allShelfBtn.addEventListener("click", () => {
+      shelfFilter = shelfFilter === "all" ? "bases" : "all";
+      renderBottleShelves(shop.forensicMode ? null : shop.getCurrentVisitor());
     });
-  });
+  }
 
   document.getElementById("btn-bribe").addEventListener("click", () => {
     if (shop.bribeWatch().ok) {

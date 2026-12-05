@@ -14,8 +14,18 @@ static func run(t: TestAssertions, catalogs: Dictionary) -> void:
 	)
 
 	t.check(
-		QuestComposer.count_quest_space(grammar) >= 52000,
-		"QuestComposer provides >= 52,000 combinatorial quest variations"
+		QuestComposer.count_quest_space(grammar) >= 63000,
+		"QuestComposer provides >= 63,000 combinatorial quest variations"
+	)
+	t.check_eq(
+		catalogs.get("ingredient_classes_list", []).size(),
+		6,
+		"Catalog exposes 6 extensible Alchemical Classes"
+	)
+	t.check_eq(
+		catalogs.get("ingredients_list", []).size(),
+		28,
+		"Catalog exposes 28 ingredients across all 6 classes"
 	)
 
 	var sm: ShopManager = ShopManager.new()

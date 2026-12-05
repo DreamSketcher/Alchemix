@@ -359,9 +359,9 @@ export class SeedGenerator {
       .map((ing) => String(ing.id))
       .sort();
 
-    const gifts = rng.shuffleCopy(["veil", "truth", "gold_sheen", "lethargy"]);
-    const triggers = rng.shuffleCopy(["aqua", "spirit", "grease", "remedy"]);
-    const quirks = rng.shuffleCopy(["chill", "glow", "mist", "purify"]);
+    const gifts = rng.shuffleCopy(["veil", "truth", "gold_sheen", "lethargy", "aether", "ward"]);
+    const triggers = rng.shuffleCopy(["aqua", "spirit", "grease", "remedy", "metal", "alkali"]);
+    const quirks = rng.shuffleCopy(["chill", "glow", "mist", "purify", "vigor", "crystal"]);
 
     const occultSecrets = {};
     for (let idx = 0; idx < occultIds.length; idx++) {
@@ -607,11 +607,258 @@ export class SeedGenerator {
         category: "catalyst",
         rarity: "mythic",
       },
+      // 11. Quicklime (`alkali`) Chemistry
+      {
+        id: "nat_lime_water_heat",
+        trigger: { reagent: "quicklime", required_properties: ["aqua"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "aqua", to: "heat" },
+          { type: "remove_property", property: "alkali" },
+          { type: "remove_property", property: "chill" },
+        ],
+        category: "standard",
+        rarity: "common",
+      },
+      {
+        id: "nat_lime_acid_crystal",
+        trigger: { reagent: "quicklime", required_properties: ["acid"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "acid", to: "crystal" },
+          { type: "remove_property", property: "alkali" },
+        ],
+        category: "standard",
+        rarity: "common",
+      },
+      {
+        id: "nat_acid_lime_crystal",
+        trigger: { reagent: "vitriol", required_properties: ["alkali"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "alkali", to: "crystal" },
+          { type: "remove_property", property: "acid" },
+        ],
+        category: "standard",
+        rarity: "common",
+      },
+      {
+        id: "nat_oil_lime_ward",
+        trigger: { reagent: "quicklime", required_properties: ["grease"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "grease", to: "ward" },
+          { type: "remove_property", property: "alkali" },
+        ],
+        category: "standard",
+        rarity: "rare",
+      },
+      // 12. Quicksilver Dew & Moon Quartz
+      {
+        id: "nat_quicksilver_coal_aether",
+        trigger: { reagent: "ember_coal", required_properties: ["chill", "metal"], forbidden_properties: ["aqua"] },
+        effects: [
+          { type: "transform_property", from: "metal", to: "aether" },
+          { type: "remove_property", property: "chill" },
+          { type: "remove_property", property: "heat" },
+        ],
+        category: "order",
+        rarity: "mythic",
+      },
+      {
+        id: "nat_blaze_quicksilver_ward",
+        trigger: { reagent: "quicksilver_dew", required_properties: ["blaze"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "blaze", to: "ward" },
+          { type: "remove_property", property: "metal" },
+        ],
+        category: "order",
+        rarity: "rare",
+      },
+      {
+        id: "nat_glow_quartz_aether",
+        trigger: { reagent: "moon_quartz", required_properties: ["glow"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "glow", to: "aether" },
+          { type: "remove_property", property: "crystal" },
+        ],
+        category: "catalyst",
+        rarity: "mythic",
+      },
+      {
+        id: "nat_metal_quartz_ward",
+        trigger: { reagent: "moon_quartz", required_properties: ["metal"], forbidden_properties: ["acid"] },
+        effects: [
+          { type: "transform_property", from: "metal", to: "ward" },
+          { type: "remove_property", property: "crystal" },
+        ],
+        category: "standard",
+        rarity: "rare",
+      },
+      // 13. Botanicals (`marsh_wormwood`, `sun_petal`, `weeping_bark`)
+      {
+        id: "nat_poison_wormwood_purify",
+        trigger: { reagent: "marsh_wormwood", required_properties: ["poison"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "poison", to: "purify" },
+          { type: "remove_property", property: "alkali" },
+        ],
+        category: "catalyst",
+        rarity: "rare",
+      },
+      {
+        id: "nat_spirit_aether_wormwood_truth",
+        trigger: { reagent: "marsh_wormwood", required_properties: ["aether", "spirit"], forbidden_properties: ["poison"] },
+        effects: [
+          { type: "transform_property", from: "spirit", to: "truth" },
+          { type: "remove_property", property: "alkali" },
+        ],
+        category: "catalyst",
+        rarity: "mythic",
+      },
+      {
+        id: "nat_sleep_sunpetal_vigor",
+        trigger: { reagent: "sun_petal", required_properties: ["sleep"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "sleep", to: "vigor" },
+          { type: "remove_property", property: "heat" },
+        ],
+        category: "standard",
+        rarity: "rare",
+      },
+      {
+        id: "nat_chill_remedy_sunpetal_vigor",
+        trigger: { reagent: "sun_petal", required_properties: ["chill", "remedy"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "chill", to: "vigor" },
+          { type: "remove_property", property: "heat" },
+        ],
+        category: "catalyst",
+        rarity: "rare",
+      },
+      {
+        id: "nat_oil_sunpetal_blaze",
+        trigger: { reagent: "sun_petal", required_properties: ["grease"], forbidden_properties: ["aqua"] },
+        effects: [
+          { type: "transform_property", from: "grease", to: "blaze" },
+          { type: "remove_property", property: "heat" },
+        ],
+        category: "standard",
+        rarity: "uncommon",
+      },
+      {
+        id: "nat_corrosion_bark_ward",
+        trigger: { reagent: "weeping_bark", required_properties: ["corrosion"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "corrosion", to: "ward" },
+          { type: "remove_property", property: "chill" },
+        ],
+        category: "standard",
+        rarity: "rare",
+      },
+      {
+        id: "nat_blaze_bark_remedy",
+        trigger: { reagent: "weeping_bark", required_properties: ["blaze"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "blaze", to: "remedy" },
+          { type: "remove_property", property: "chill" },
+        ],
+        category: "standard",
+        rarity: "uncommon",
+      },
+      // 14. Toxins (`shadow_cap`, `widow_venom`)
+      {
+        id: "nat_glow_shadowcap_mist",
+        trigger: { reagent: "shadow_cap", required_properties: ["glow"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "glow", to: "mist" },
+          { type: "remove_property", property: "smoke" },
+          { type: "remove_property", property: "sleep" },
+        ],
+        category: "standard",
+        rarity: "uncommon",
+      },
+      {
+        id: "nat_acid_shadowcap_poison",
+        trigger: { reagent: "shadow_cap", required_properties: ["acid"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "acid", to: "poison" },
+          { type: "remove_property", property: "smoke" },
+        ],
+        category: "standard",
+        rarity: "uncommon",
+      },
+      {
+        id: "nat_spirit_venom_vigor",
+        trigger: { reagent: "widow_venom", required_properties: ["spirit"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "spirit", to: "vigor" },
+          { type: "remove_property", property: "poison" },
+          { type: "remove_property", property: "acid" },
+        ],
+        category: "catalyst",
+        rarity: "rare",
+      },
+      {
+        id: "nat_metal_venom_corrosion",
+        trigger: { reagent: "widow_venom", required_properties: ["metal"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "metal", to: "corrosion" },
+          { type: "remove_property", property: "acid" },
+        ],
+        category: "standard",
+        rarity: "rare",
+      },
+      // 15. Fauna Essences (`electric_eel_bile`, `leviathan_amber`)
+      {
+        id: "nat_sleep_eel_vigor",
+        trigger: { reagent: "electric_eel_bile", required_properties: ["sleep"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "sleep", to: "vigor" },
+          { type: "remove_property", property: "aqua" },
+        ],
+        category: "standard",
+        rarity: "rare",
+      },
+      {
+        id: "nat_spirit_crystal_eel_aether",
+        trigger: { reagent: "electric_eel_bile", required_properties: ["crystal", "spirit"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "spirit", to: "aether" },
+          { type: "remove_property", property: "aqua" },
+          { type: "remove_property", property: "heat" },
+        ],
+        category: "catalyst",
+        rarity: "mythic",
+      },
+      {
+        id: "nat_mist_amber_veil",
+        trigger: { reagent: "leviathan_amber", required_properties: ["mist"], forbidden_properties: ["smoke"] },
+        effects: [
+          { type: "transform_property", from: "mist", to: "veil" },
+          { type: "remove_property", property: "grease" },
+        ],
+        category: "catalyst",
+        rarity: "mythic",
+      },
+      {
+        id: "nat_smoke_amber_aether",
+        trigger: { reagent: "leviathan_amber", required_properties: ["smoke"], forbidden_properties: [] },
+        effects: [
+          { type: "transform_property", from: "smoke", to: "aether" },
+          { type: "remove_property", property: "grease" },
+        ],
+        category: "catalyst",
+        rarity: "mythic",
+      },
     ];
   }
 }
 
-const OCCULT_IDS = ["basilisk_tear", "mandrake_root", "phoenix_ash", "star_resin"];
+const OCCULT_IDS = [
+  "abyssal_pearl",
+  "basilisk_tear",
+  "eclipse_wax",
+  "mandrake_root",
+  "phoenix_ash",
+  "star_resin",
+];
 
 export class VisitorResolver {
   static hasAll(haystack, needles) {
@@ -992,17 +1239,31 @@ export class VisitorResolver {
       },
       {
         id: "bty_relic_transmute",
-        title_ru: "Опыт с Реликвией Seed: любой эликсир III ранга",
-        title_en: "Seed Relic Assay: any Tier-3 elixir via Relic",
+        title_ru: "Опыт с Реликвией Seed: любой высший эликсир",
+        title_en: "Seed Relic Assay: any high elixir via Relic",
         hint_ru: "Соедини открытую Тайную реликвию с её основой",
         hint_en: "Combine a discovered Seed Relic with its trigger base",
-        wanted_any: ["veil", "truth", "gold_sheen", "lethargy"],
+        wanted_any: ["veil", "truth", "gold_sheen", "lethargy", "aether", "ward"],
         max_extra: 2,
         max_steps: 3,
         banned: [],
         requires_occult: true,
         reward_gold: 34,
         gift_ingredient: "mandrake_root",
+      },
+      {
+        id: "bty_pure_aether",
+        title_ru: "Синтез башни: Звёздный эфир без Дыма",
+        title_en: "Tower Assay: Astral Aether without Smoke",
+        hint_ru: "Ртутная роса + Уголь, или Светлячки + Лунный кварц",
+        hint_en: "Quicksilver Dew + Coal, or Fireflies + Moon Quartz",
+        wanted: ["aether"],
+        max_extra: 1,
+        max_steps: 3,
+        banned: [],
+        requires_occult: false,
+        reward_gold: 32,
+        gift_ingredient: "moon_quartz",
       },
     ];
     const rng = new DeterministicRng(
@@ -1315,7 +1576,16 @@ export class ShopEngine {
       return { ok: true, action: "vent", instability: this.potInstability };
     }
     if (action === "distill") {
-      const baseImpurities = ["aqua", "heat", "chill", "grease", "spirit", "metal", "crystal"];
+      const baseImpurities = [
+        "aqua",
+        "heat",
+        "chill",
+        "grease",
+        "spirit",
+        "metal",
+        "crystal",
+        "alkali",
+      ];
       const cur = this.potState.properties.slice();
       if (cur.length <= 1) return { ok: false, error: "no_base_impurity" };
       const target = baseImpurities.find((imp) => cur.includes(imp));

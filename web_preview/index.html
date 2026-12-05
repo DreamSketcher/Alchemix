@@ -149,23 +149,23 @@
           </article>
         </section>
 
-        <!-- Right / Bottom Column: Wooden Apothecary Bottle Shelves -->
+        <!-- Right / Bottom Column: Square Class Matrix & Square Ingredient Slots -->
         <section class="shelf-column">
           <div class="shelf-header-bar">
             <div class="shelf-title-cluster">
-              <h3 id="shelf-title" class="section-heading">Склянки</h3>
+              <h3 id="shelf-title" class="section-heading">Классы и склянки</h3>
               <span id="litmus-indicator" class="litmus-pill" title="Бесплатные лакмусовые капли на этого гостя">🔍1</span>
             </div>
-            <div class="shelf-filter-pills" id="shelf-filters">
-              <button data-filter="all" class="filter-pill active" type="button">Все</button>
-              <button data-filter="base" class="filter-pill" type="button">Основы</button>
-              <button data-filter="reagent" class="filter-pill" type="button">Травы</button>
-              <button data-filter="occult" class="filter-pill" type="button">Seed</button>
-            </div>
+            <button id="btn-shelf-all" class="filter-pill" type="button" title="Показать все классы сразу">
+              ⊞ Все классы
+            </button>
           </div>
 
+          <!-- Square Class Icon Matrix (each square class tile shows its nested ingredients!) -->
+          <div id="shelf-class-grid" class="shelf-class-grid"></div>
+
           <div id="reaction-hover-preview" class="hover-preview-bar">
-            Нажми на склянку, чтобы влить 1 меру в котёл
+            Выбери квадрат класса или нажми на ячейку ингредиента, чтобы влить меру в котёл
           </div>
 
           <div id="shelves-container" class="shelves-scroll"></div>
@@ -222,6 +222,7 @@
               <p id="market-sub" class="step-trail">Пополни опустевшие склянки перед рассветом</p>
             </div>
           </div>
+          <div id="market-class-bar" class="market-class-bar"></div>
           <div id="market-grid" class="market-grid"></div>
         </section>
       </main>

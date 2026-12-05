@@ -1615,6 +1615,207 @@
         "reply_ru": "«Не готовы к экзамену высшей пробы? Зайду в другой раз».",
         "reply_en": "\"Unready for the highest assay? Perhaps another season.\""
       }
+    },
+    {
+      "id": "vis_duelist_vigor",
+      "day_min": 1,
+      "task_type": "brew_order",
+      "archetype": "guard",
+      "portrait": "🤺",
+      "name_ru": "Бретёр Рауль перед рассветной дуэлью",
+      "name_en": "Duelist Raoul Before Dawn",
+      "quote_ru": "«Ночь провёл за картами, а через час — шпаги у старой мельницы! Свари мне Ярый тонус без единой капли Сонливости или Яда!»",
+      "quote_en": "\"Played cards till cockcrow and I cross rapiers at the mill in an hour! Brew me Fierce Vigor with zero Drowsiness or Poison!\"",
+      "hint_ru": "Сон-трава + Солнечный лепесток дадут Ярый тонус + Свечение (ХИТРОСТЬ: клинок ослепит соперника!), а Спирт + Яд тарантула — чистый Ярый тонус!",
+      "hint_en": "Dreamleaf + Sun Petal yields Fierce Vigor + Glow (TWIST: dazzles the rival!), or Spirit + Tarantula Venom for pure Vigor!",
+      "base_pay": 30,
+      "wanted": ["vigor"],
+      "taboo": ["sleep", "poison", "lethargy"],
+      "twist": {
+        "required": ["vigor", "glow"],
+        "pay": 42,
+        "rep": 11,
+        "suspicion": -3,
+        "reply_ru": "«Рука тверда как сталь, а от сияния соперник зажмурится на первом же выпаде! Блестяще!»",
+        "reply_en": "\"My wrist is iron and this gleam will blind my rival on the opening lunge! Brilliant!\"",
+        "news_ru": "ХРОНИКА ДУЭЛЕЙ: Бретёр Рауль обезоружил противника одним молниеносным выпадом на рассвете.",
+        "news_en": "DUELIST GAZETTE: Raoul disarmed his rival in a single dazzling lunge at dawn."
+      },
+      "clean": {
+        "pay": 30,
+        "rep": 8,
+        "suspicion": 0,
+        "reply_ru": "«Усталость сняло как рукой! К барьеру!»",
+        "reply_en": "\"Fatigue vanished in a heartbeat! En garde!\"",
+        "news_ru": "УТРЕННИЕ СЛУХИ: Поединок у мельницы завершился бескровной победой.",
+        "news_en": "MORNING RUMORS: The mill duel ended in a swift, bloodless victory."
+      },
+      "tainted": {
+        "pay": 6,
+        "rep": -12,
+        "suspicion": 12,
+        "reply_ru": "«Ноги ватные, в глазах двоится! Ты подкупил моего секунданта?!»",
+        "reply_en": "\"My knees are lead and my vision doubles! Did my rival bribe you?!\"",
+        "news_ru": "КОНФУЗ У МЕЛЬНИЦЫ: Известный фехтовальщик уснул прямо во время салюта шпагой.",
+        "news_en": "MILL FIASCO: A famed fencer nodded off mid-salute."
+      },
+      "refuse": {
+        "rep": -4,
+        "suspicion": 0,
+        "reply_ru": "«Тьфу, придётся отпиваться холодным рассолом!»",
+        "reply_en": "\"Bah, cold brine will have to do!\""
+      }
+    },
+    {
+      "id": "vis_mason_ward",
+      "day_min": 2,
+      "task_type": "brew_order",
+      "archetype": "artisan",
+      "portrait": "🛡️",
+      "name_ru": "Литейщик Бром из пушечного двора",
+      "name_en": "Foundryman Brom of the Cannon Yard",
+      "quote_ru": "«Брызги чугуна жгут фартуки насквозь! Свари пропитку Каменного оберега — без открытого Пламени и Едкости!»",
+      "quote_en": "\"Molten iron sparks burn right through leather! Brew a Stone Ward salve — no open Blaze or Acidity!\"",
+      "hint_ru": "Каменное масло + Негашёная известь (или Окалина + Лунный кварц) дают Каменный оберег. ХИТРОСТЬ: добавь Целебность (Кора или Мёд), чтобы сразу лечить старые ожоги!",
+      "hint_en": "Rock Oil + Quicklime (or Iron Scale + Moon Quartz) yields Stone Ward. TWIST: include Remedy (Weeping Bark or Honey) to heal old burns too!",
+      "base_pay": 32,
+      "wanted": ["ward"],
+      "taboo": ["blaze", "acid", "poison"],
+      "twist": {
+        "required": ["ward", "remedy"],
+        "pay": 45,
+        "rep": 13,
+        "suspicion": -6,
+        "reply_ru": "«Кожа стала крепче наковальни, и волдыри на ладонях сошли! Весь литейный цех за тебя горой!»",
+        "reply_en": "\"Tougher than an anvil and my blistered palms healed! The whole foundry owes you!\"",
+        "news_ru": "ВЕСТИ ЦЕХОВ: Новая каменная мазь уберегла литейщиков при отливке крепостной мортиры.",
+        "news_en": "GUILD TIDINGS: A stone-ward salve shielded foundrymen casting the citadel mortar."
+      },
+      "clean": {
+        "pay": 32,
+        "rep": 9,
+        "suspicion": -2,
+        "reply_ru": "«Плотный панцирь — ни одна искра не пробьёт!»",
+        "reply_en": "\"Solid carapace — not a single spark will bite through!\"",
+        "news_ru": "РЕМЕСЛЕННЫЙ ВЕСТНИК: Пушечный двор закупил партию огнеупорной пропитки.",
+        "news_en": "CRAFT CHRONICLE: The cannon yard adopted a new fireproof coating."
+      },
+      "tainted": {
+        "pay": 6,
+        "rep": -12,
+        "suspicion": 10,
+        "reply_ru": "«Пропитка разъела ремни фартука! Это брак!»",
+        "reply_en": "\"Your salve ate through the leather straps! Shoddy work!\"",
+        "news_ru": "ЖАЛОБА ЛИТЕЙЩИКОВ: Неудачная мазь испортила дюжину кожаных фартуков.",
+        "news_en": "FOUNDRY COMPLAINT: A botched salve ruined a dozen leather aprons."
+      },
+      "refuse": {
+        "rep": -4,
+        "suspicion": 0,
+        "reply_ru": "«Жаль, завтра плавка без перерыва…»",
+        "reply_en": "\"Pity, we pour iron at dawn without pause...\""
+      }
+    },
+    {
+      "id": "vis_astronomer_aether",
+      "day_min": 3,
+      "task_type": "purity_cap",
+      "max_extra_props": 1,
+      "archetype": "noble",
+      "portrait": "🔭",
+      "name_ru": "Звездочёт Селестина из Башни Линз",
+      "name_en": "Stargazer Celestina of the Lens Tower",
+      "quote_ru": "«Заполняю камеру большого телескопа перед парадом планет! Нужен чистейший Звёздный эфир — максимум 1 постороннее свойство и ни пылинки Дыма!»",
+      "quote_en": "\"Filling the grand telescope chamber before the planetary alignment! I need pure Astral Aether — max 1 extra property and zero Smoke!\"",
+      "hint_ru": "Ртутная роса + Уголь (или Светлячковая пыль + Лунный кварц) дают чистый Звёздный эфир за 2 шага! ХИТРОСТЬ: добавь Лунный кварц для Эфира + Кристалла!",
+      "hint_en": "Quicksilver Dew + Coal (or Firefly Dust + Moon Quartz) yields pure Astral Aether in 2 steps! TWIST: pair Aether + Crystal for pristine refraction!",
+      "base_pay": 38,
+      "wanted": ["aether"],
+      "taboo": ["smoke", "grease", "poison"],
+      "twist": {
+        "required": ["aether", "crystal"],
+        "pay": 52,
+        "rep": 15,
+        "suspicion": -6,
+        "reply_ru": "«Кристаллический Эфир без единой мути! Кольца Сатурна видны как на ладони!»",
+        "reply_en": "\"Crystalline Aether without a speck of haze! Saturn's rings shine crystal clear!\"",
+        "news_ru": "ОТКРЫТИЕ ОБСЕРВАТОРИИ: Благодаря эфирной линзе астрономы открыли новую комету!",
+        "news_en": "OBSERVATORY DISCOVERY: An aether-filled lens revealed a new comet!"
+      },
+      "clean": {
+        "pay": 38,
+        "rep": 11,
+        "suspicion": -3,
+        "reply_ru": "«Прозрачность безупречная — оптика не запотеет даже в мороз!»",
+        "reply_en": "\"Flawless clarity — the lenses won't fog even in frost!\"",
+        "news_ru": "БАШНЯ ЛИНЗ: Ночные наблюдения прошли при идеальной резкости телескопа.",
+        "news_en": "LENS TOWER: Night observations succeeded with razor-sharp optics."
+      },
+      "tainted": {
+        "pay": 7,
+        "rep": -13,
+        "suspicion": 10,
+        "reply_ru": "«Линзы затянуло жирной копотью! Парад планет сорван!»",
+        "reply_en": "\"Sooty film ruined the lenses! The alignment is missed!\"",
+        "news_ru": "КОНФУЗ В БАШНЕ: Астрономы приняли пятно на мутной линзе за затмение.",
+        "news_en": "TOWER BLUNDER: Stargazers mistook a smudge on a murky lens for an eclipse."
+      },
+      "refuse": {
+        "rep": -5,
+        "suspicion": 0,
+        "reply_ru": "«Неужто в этой лавке не умеют возгонять Эфир?»",
+        "reply_en": "\"Can this workshop truly not sublimate Aether?\""
+      }
+    },
+    {
+      "id": "vis_warm_antidote",
+      "day_min": 2,
+      "task_type": "brew_order",
+      "archetype": "citizen",
+      "portrait": "🌾",
+      "name_ru": "Старый бортник Мирон с распухшей ладонью",
+      "name_en": "Old Beekeeper Miron, Hornet-Stung",
+      "quote_ru": "«Шершни искусали в лесу, а от ледяных микстур у меня сводит грудь! Дай тёплое Очищение БЕЗ Стужи!»",
+      "quote_en": "\"Forest hornets stung me badly, and icy draughts seize my chest! Brew warm Purification WITHOUT Chill!\"",
+      "hint_ru": "Морозная соль оставит запретную Стужу! Используй новый травяной путь: Бледная поганка + Болотная полынь = Очищение + Целебность без единой снежинки (или добавь Солнечный лепесток на ХИТРОСТЬ с Ярым тонусом)!",
+      "hint_en": "Frost Salt leaves taboo Chill! Use the herbal antidote path: Pale Toadstool + Marsh Wormwood = Purification + Remedy with zero Chill (add Sun Petal for Vigor TWIST)!",
+      "base_pay": 34,
+      "wanted": ["purify"],
+      "taboo": ["chill", "poison", "smoke"],
+      "twist": {
+        "required": ["purify", "heat"],
+        "pay": 46,
+        "rep": 12,
+        "suspicion": -5,
+        "reply_ru": "«Согревающий полынный антидот! Опухоль спала, а в груди разлилось доброе тепло!»",
+        "reply_en": "\"Warming wormwood antidote! The swelling vanished and my chest feels warm and clear!\"",
+        "news_ru": "ЛЕСНЫЕ ВЕСТИ: Бортник Мирон вернулся на пасеку в тот же день благодаря тёплому противоядию.",
+        "news_en": "WOODLAND NEWS: Beekeeper Miron returned to his hives the same day thanks to a warm antidote."
+      },
+      "clean": {
+        "pay": 34,
+        "rep": 9,
+        "suspicion": -3,
+        "reply_ru": "«Вот это настоящее травяное Очищение — без ледяной ломоты!»",
+        "reply_en": "\"True herbal Purification without icy ache!\"",
+        "news_ru": "АПТЕКАРСКАЯ ЗАМЕТКА: В переулке сварили мягкое противоядие без морозной соли.",
+        "news_en": "APOTHECARY NOTE: A gentle salt-free antidote was brewed in the alley."
+      },
+      "tainted": {
+        "pay": 6,
+        "rep": -13,
+        "suspicion": 12,
+        "reply_ru": "«Бр-р, зуб на зуб не попадает — ты всё-таки сыпанул льда?!»",
+        "reply_en": "\"Brrr, my teeth are chattering — you put frost in it after all?!\"",
+        "news_ru": "ЖАЛОБА ПАСЕЧНИКА: Холодная микстура уложила старого бортника с кашлем.",
+        "news_en": "BEEKEEPER'S IRE: An icy potion left old Miron coughing in bed."
+      },
+      "refuse": {
+        "rep": -4,
+        "suspicion": 0,
+        "reply_ru": "«Эх, приложу пока подорожник…»",
+        "reply_en": "\"Sigh, plantain leaves will have to do for now...\""
+      }
     }
   ]
 }

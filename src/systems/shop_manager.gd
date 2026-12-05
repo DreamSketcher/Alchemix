@@ -12,6 +12,7 @@ const BASE_IMPURITIES: Array[String] = [
 	"spirit",
 	"metal",
 	"crystal",
+	"alkali",
 ]
 
 var day: int = 1

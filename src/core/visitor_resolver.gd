@@ -5,7 +5,9 @@ extends RefCounted
 ## `forbidden_ingredient`, `relic_assay`), enforcing meaningful penalties on failures.
 
 const OCCULT_IDS: Array[String] = [
+	"abyssal_pearl",
 	"basilisk_tear",
+	"eclipse_wax",
 	"mandrake_root",
 	"phoenix_ash",
 	"star_resin",
@@ -173,14 +175,26 @@ static func build_daily_bounties(world_def: Dictionary, day: int) -> Array:
 		{
 			"id": "bty_relic_transmute",
 			"title_ru": "Опыт с Реликвией: любой высший эликсир",
-			"title_en": "Relic Assay: any Tier-3 elixir via Relic",
-			"wanted_any": ["veil", "truth", "gold_sheen", "lethargy"],
+			"title_en": "Relic Assay: any high elixir via Relic",
+			"wanted_any": ["veil", "truth", "gold_sheen", "lethargy", "aether", "ward"],
 			"max_extra": 2,
 			"max_steps": 3,
 			"banned": [],
 			"requires_occult": true,
 			"reward_gold": 34,
 			"gift_ingredient": "mandrake_root",
+		},
+		{
+			"id": "bty_pure_aether",
+			"title_ru": "Синтез башни: Звёздный эфир без Дыма",
+			"title_en": "Tower Assay: Astral Aether without Smoke",
+			"wanted": ["aether"],
+			"max_extra": 1,
+			"max_steps": 3,
+			"banned": [],
+			"requires_occult": false,
+			"reward_gold": 32,
+			"gift_ingredient": "moon_quartz",
 		},
 	]
 	var rng: DeterministicRng = DeterministicRng.new(

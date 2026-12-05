@@ -79,19 +79,81 @@ check(
   `Reference digest matches GDScript/Python: got ${refDigest}`
 );
 
-// 2. Compact 480x700 HUD Layout Verification
+// 2. Compact 480x700 HUD & Square Class-Compartment Shelf Verification
 const cssTxt = fs.readFileSync(path.join(ROOT, "web_preview/styles.css"), "utf8");
 const htmlTxt = fs.readFileSync(path.join(ROOT, "web_preview/index.html"), "utf8");
 check(htmlTxt.includes('class="slim-hud"'), "index.html uses compact single-row slim-hud");
+check(
+  htmlTxt.includes('id="shelf-class-grid"') && cssTxt.includes(".class-square-tile"),
+  "Square Class Icon Matrix & Square Ingredient Tiles present in Live Preview"
+);
 check(cssTxt.includes("min-height: 34px"), "styles.css enforces ultra-slim 34px header on <=560px");
 check(
   cssTxt.includes("grid-template-columns: 118px 1fr"),
   "Cauldron stays compact horizontal side-by-side on 480x700"
 );
 
-// 3. Quest Space >= 52,500 & Solvability of ALL 32 Story Visitors × 6 Seeds (192 contracts)
+// 2b. Verify 6 Alchemical Classes, 28 Ingredients & New v0.7 Reaction Synergies
+check(
+  Array.isArray(ingsDoc.classes) && ingsDoc.classes.length === 6,
+  `Expected 6 extensible ingredient classes (got ${ingsDoc.classes?.length})`
+);
+check(
+  catalogs.ingredientsList.length === 28 && catalogs.propertiesList.length === 26,
+  `Expected 28 ingredients & 26 properties (got ${catalogs.ingredientsList.length}/${catalogs.propertiesList.length})`
+);
+const synShop = new ShopEngine(catalogs);
+synShop.startNewRun("48291");
+for (const k of Object.keys(synShop.stockById)) synShop.stockById[k] = 10;
+
+synShop.pourIngredient("spring_water");
+synShop.pourIngredient("quicklime");
+check(
+  synShop.potState.hasProperty("heat") && !synShop.potState.hasProperty("aqua"),
+  "Quicklime slakes spring_water into safe Heat"
+);
+synShop.dumpPot();
+
+synShop.pourIngredient("rock_oil");
+synShop.pourIngredient("quicklime");
+check(synShop.potState.hasProperty("ward"), "Rock Oil + Quicklime saponifies into Stone Ward");
+synShop.dumpPot();
+
+synShop.pourIngredient("quicksilver_dew");
+synShop.pourIngredient("ember_coal");
+check(
+  synShop.potState.hasProperty("aether") && !synShop.potState.hasProperty("metal"),
+  "Quicksilver Dew + Salamander Coal sublimates into Astral Aether"
+);
+synShop.dumpPot();
+
+synShop.pourIngredient("dreamleaf");
+synShop.pourIngredient("sun_petal");
+check(
+  synShop.potState.hasProperty("vigor") && synShop.potState.hasProperty("glow"),
+  "Dreamleaf + Sun Petal awakens Fierce Vigor + Glow"
+);
+synShop.dumpPot();
+
+synShop.pourIngredient("pale_toadstool");
+synShop.pourIngredient("marsh_wormwood");
+check(
+  synShop.potState.hasProperty("purify") && !synShop.potState.hasProperty("poison"),
+  "Pale Toadstool + Marsh Wormwood brews warm Purification without Chill"
+);
+synShop.dumpPot();
+
+synShop.pourIngredient("grape_spirit");
+synShop.pourIngredient("widow_venom");
+check(
+  synShop.potState.hasProperty("vigor") && !synShop.potState.hasProperty("poison"),
+  "Grape Spirit + Tarantula Venom microdoses into pure Fierce Vigor"
+);
+synShop.dumpPot();
+
+// 3. Quest Space >= 63,000 & Solvability of ALL 36 Story Visitors × 6 Seeds (216 contracts)
 const questSpace = QuestComposer.countQuestSpace(questGrammar);
-check(questSpace >= 52500, `Combinatorial quest pool >= 52,500 (got ${questSpace})`);
+check(questSpace >= 63000, `Combinatorial quest pool >= 63,000 (got ${questSpace})`);
 
 const TEST_SEEDS = ["48291", "ВОРОН-13", "AURORA-7", "ЧУМА-1665", "OBSIDIAN-99", "ЗВЕЗДА-777"];
 for (const sd of TEST_SEEDS) {

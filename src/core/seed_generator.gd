@@ -91,9 +91,9 @@ static func generate_world(
 			occult_ids.append(str(ing.get("id", "")))
 	occult_ids.sort()
 
-	var gifts: Array = rng.shuffle_copy(["veil", "truth", "gold_sheen", "lethargy"])
-	var triggers: Array = rng.shuffle_copy(["aqua", "spirit", "grease", "remedy"])
-	var quirks: Array = rng.shuffle_copy(["chill", "glow", "mist", "purify"])
+	var gifts: Array = rng.shuffle_copy(["veil", "truth", "gold_sheen", "lethargy", "aether", "ward"])
+	var triggers: Array = rng.shuffle_copy(["aqua", "spirit", "grease", "remedy", "metal", "alkali"])
+	var quirks: Array = rng.shuffle_copy(["chill", "glow", "mist", "purify", "vigor", "crystal"])
 
 	var occult_secrets: Dictionary = {}
 	for idx in range(occult_ids.size()):
@@ -380,6 +380,254 @@ static func _build_intuitive_natural_laws() -> Array:
 			"effects": [
 				{"type": "transform_property", "from": "metal", "to": "gold_sheen"},
 				{"type": "remove_property", "property": "glow"},
+			],
+			"category": "catalyst",
+			"rarity": "mythic",
+		},
+		# 11. Quicklime (`alkali`) Chemistry: Exothermic slaking, Acid neutralization & Stone Ward
+		{
+			"id": "nat_lime_water_heat",
+			"trigger": {"reagent": "quicklime", "required_properties": ["aqua"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "aqua", "to": "heat"},
+				{"type": "remove_property", "property": "alkali"},
+				{"type": "remove_property", "property": "chill"},
+			],
+			"category": "standard",
+			"rarity": "common",
+		},
+		{
+			"id": "nat_lime_acid_crystal",
+			"trigger": {"reagent": "quicklime", "required_properties": ["acid"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "acid", "to": "crystal"},
+				{"type": "remove_property", "property": "alkali"},
+			],
+			"category": "standard",
+			"rarity": "common",
+		},
+		{
+			"id": "nat_acid_lime_crystal",
+			"trigger": {"reagent": "vitriol", "required_properties": ["alkali"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "alkali", "to": "crystal"},
+				{"type": "remove_property", "property": "acid"},
+			],
+			"category": "standard",
+			"rarity": "common",
+		},
+		{
+			"id": "nat_oil_lime_ward",
+			"trigger": {"reagent": "quicklime", "required_properties": ["grease"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "grease", "to": "ward"},
+				{"type": "remove_property", "property": "alkali"},
+			],
+			"category": "standard",
+			"rarity": "rare",
+		},
+		# 12. Quicksilver Dew & Moon Quartz: Astral Aether & Stone Ward
+		{
+			"id": "nat_quicksilver_coal_aether",
+			"trigger": {
+				"reagent": "ember_coal",
+				"required_properties": ["chill", "metal"],
+				"forbidden_properties": ["aqua"],
+			},
+			"effects": [
+				{"type": "transform_property", "from": "metal", "to": "aether"},
+				{"type": "remove_property", "property": "chill"},
+				{"type": "remove_property", "property": "heat"},
+			],
+			"category": "order",
+			"rarity": "mythic",
+		},
+		{
+			"id": "nat_blaze_quicksilver_ward",
+			"trigger": {"reagent": "quicksilver_dew", "required_properties": ["blaze"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "blaze", "to": "ward"},
+				{"type": "remove_property", "property": "metal"},
+			],
+			"category": "order",
+			"rarity": "rare",
+		},
+		{
+			"id": "nat_glow_quartz_aether",
+			"trigger": {"reagent": "moon_quartz", "required_properties": ["glow"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "glow", "to": "aether"},
+				{"type": "remove_property", "property": "crystal"},
+			],
+			"category": "catalyst",
+			"rarity": "mythic",
+		},
+		{
+			"id": "nat_metal_quartz_ward",
+			"trigger": {"reagent": "moon_quartz", "required_properties": ["metal"], "forbidden_properties": ["acid"]},
+			"effects": [
+				{"type": "transform_property", "from": "metal", "to": "ward"},
+				{"type": "remove_property", "property": "crystal"},
+			],
+			"category": "standard",
+			"rarity": "rare",
+		},
+		# 13. Botanicals (`marsh_wormwood`, `sun_petal`, `weeping_bark`)
+		{
+			"id": "nat_poison_wormwood_purify",
+			"trigger": {"reagent": "marsh_wormwood", "required_properties": ["poison"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "poison", "to": "purify"},
+				{"type": "remove_property", "property": "alkali"},
+			],
+			"category": "catalyst",
+			"rarity": "rare",
+		},
+		{
+			"id": "nat_spirit_aether_wormwood_truth",
+			"trigger": {
+				"reagent": "marsh_wormwood",
+				"required_properties": ["aether", "spirit"],
+				"forbidden_properties": ["poison"],
+			},
+			"effects": [
+				{"type": "transform_property", "from": "spirit", "to": "truth"},
+				{"type": "remove_property", "property": "alkali"},
+			],
+			"category": "catalyst",
+			"rarity": "mythic",
+		},
+		{
+			"id": "nat_sleep_sunpetal_vigor",
+			"trigger": {"reagent": "sun_petal", "required_properties": ["sleep"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "sleep", "to": "vigor"},
+				{"type": "remove_property", "property": "heat"},
+			],
+			"category": "standard",
+			"rarity": "rare",
+		},
+		{
+			"id": "nat_chill_remedy_sunpetal_vigor",
+			"trigger": {"reagent": "sun_petal", "required_properties": ["chill", "remedy"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "chill", "to": "vigor"},
+				{"type": "remove_property", "property": "heat"},
+			],
+			"category": "catalyst",
+			"rarity": "rare",
+		},
+		{
+			"id": "nat_oil_sunpetal_blaze",
+			"trigger": {"reagent": "sun_petal", "required_properties": ["grease"], "forbidden_properties": ["aqua"]},
+			"effects": [
+				{"type": "transform_property", "from": "grease", "to": "blaze"},
+				{"type": "remove_property", "property": "heat"},
+			],
+			"category": "standard",
+			"rarity": "uncommon",
+		},
+		{
+			"id": "nat_corrosion_bark_ward",
+			"trigger": {"reagent": "weeping_bark", "required_properties": ["corrosion"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "corrosion", "to": "ward"},
+				{"type": "remove_property", "property": "chill"},
+			],
+			"category": "standard",
+			"rarity": "rare",
+		},
+		{
+			"id": "nat_blaze_bark_remedy",
+			"trigger": {"reagent": "weeping_bark", "required_properties": ["blaze"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "blaze", "to": "remedy"},
+				{"type": "remove_property", "property": "chill"},
+			],
+			"category": "standard",
+			"rarity": "uncommon",
+		},
+		# 14. Toxins (`shadow_cap`, `widow_venom`)
+		{
+			"id": "nat_glow_shadowcap_mist",
+			"trigger": {"reagent": "shadow_cap", "required_properties": ["glow"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "glow", "to": "mist"},
+				{"type": "remove_property", "property": "smoke"},
+				{"type": "remove_property", "property": "sleep"},
+			],
+			"category": "standard",
+			"rarity": "uncommon",
+		},
+		{
+			"id": "nat_acid_shadowcap_poison",
+			"trigger": {"reagent": "shadow_cap", "required_properties": ["acid"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "acid", "to": "poison"},
+				{"type": "remove_property", "property": "smoke"},
+			],
+			"category": "standard",
+			"rarity": "uncommon",
+		},
+		{
+			"id": "nat_spirit_venom_vigor",
+			"trigger": {"reagent": "widow_venom", "required_properties": ["spirit"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "spirit", "to": "vigor"},
+				{"type": "remove_property", "property": "poison"},
+				{"type": "remove_property", "property": "acid"},
+			],
+			"category": "catalyst",
+			"rarity": "rare",
+		},
+		{
+			"id": "nat_metal_venom_corrosion",
+			"trigger": {"reagent": "widow_venom", "required_properties": ["metal"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "metal", "to": "corrosion"},
+				{"type": "remove_property", "property": "acid"},
+			],
+			"category": "standard",
+			"rarity": "rare",
+		},
+		# 15. Fauna Essences (`electric_eel_bile`, `leviathan_amber`)
+		{
+			"id": "nat_sleep_eel_vigor",
+			"trigger": {"reagent": "electric_eel_bile", "required_properties": ["sleep"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "sleep", "to": "vigor"},
+				{"type": "remove_property", "property": "aqua"},
+			],
+			"category": "standard",
+			"rarity": "rare",
+		},
+		{
+			"id": "nat_spirit_crystal_eel_aether",
+			"trigger": {"reagent": "electric_eel_bile", "required_properties": ["crystal", "spirit"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "spirit", "to": "aether"},
+				{"type": "remove_property", "property": "aqua"},
+				{"type": "remove_property", "property": "heat"},
+			],
+			"category": "catalyst",
+			"rarity": "mythic",
+		},
+		{
+			"id": "nat_mist_amber_veil",
+			"trigger": {"reagent": "leviathan_amber", "required_properties": ["mist"], "forbidden_properties": ["smoke"]},
+			"effects": [
+				{"type": "transform_property", "from": "mist", "to": "veil"},
+				{"type": "remove_property", "property": "grease"},
+			],
+			"category": "catalyst",
+			"rarity": "mythic",
+		},
+		{
+			"id": "nat_smoke_amber_aether",
+			"trigger": {"reagent": "leviathan_amber", "required_properties": ["smoke"], "forbidden_properties": []},
+			"effects": [
+				{"type": "transform_property", "from": "smoke", "to": "aether"},
+				{"type": "remove_property", "property": "grease"},
 			],
 			"category": "catalyst",
 			"rarity": "mythic",

@@ -89,7 +89,7 @@ static func has_valid_recipe(
 	var visited: Dictionary = {}
 	var head: int = 0
 
-	while head < queue.size() and head < 650:
+	while head < queue.size() and head < 1800:
 		var cur: Dictionary = queue[head]
 		head += 1
 		var cur_seq: Array = cur["seq"]

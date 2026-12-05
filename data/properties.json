@@ -291,6 +291,58 @@
       "symbol": "🌀",
       "description_ru": "Стирает память о последних часах и лицах.",
       "description_en": "Wipes memory of recent hours and faces."
+    },
+    {
+      "id": "alkali",
+      "name": "Щёлочь",
+      "name_ru": "Щёлочь",
+      "name_en": "Alkali",
+      "category": "alchemical",
+      "rarity": "common",
+      "tier": 0,
+      "color": "#e2e8f0",
+      "symbol": "🧂",
+      "description_ru": "Едкая известь и поташ: гасит кислоты в кристалл, кипятит воду и омыляет масла.",
+      "description_en": "Caustic lime and potash: neutralizes acid into crystal, boils water, and saponifies oils."
+    },
+    {
+      "id": "vigor",
+      "name": "Ярый тонус",
+      "name_ru": "Ярый тонус",
+      "name_en": "Fierce Vigor",
+      "category": "vital",
+      "rarity": "rare",
+      "tier": 2,
+      "color": "#f59e0b",
+      "symbol": "⚡",
+      "description_ru": "Неукротимая бодрость и быстрота клинка — прогоняет сонливость и усталость.",
+      "description_en": "Relentless stamina and reflexes — banishes drowsiness and exhaustion."
+    },
+    {
+      "id": "ward",
+      "name": "Каменный оберег",
+      "name_ru": "Каменный оберег",
+      "name_en": "Stone Ward",
+      "category": "alchemical",
+      "rarity": "rare",
+      "tier": 2,
+      "color": "#14b8a6",
+      "symbol": "🛡️",
+      "description_ru": "Защитный панцирь, оберегающий плоть и доспех от пламени, ржавчины и ядов.",
+      "description_en": "Protective carapace shielding flesh and steel from fire, rust, and venom."
+    },
+    {
+      "id": "aether",
+      "name": "Звёздный эфир",
+      "name_ru": "Звёздный эфир",
+      "name_en": "Astral Aether",
+      "category": "occult",
+      "rarity": "mythic",
+      "tier": 3,
+      "color": "#67e8f9",
+      "symbol": "🌌",
+      "description_ru": "Тончайшая пятая стихия между светом и паром — ключ к высшим трансмутациям.",
+      "description_en": "Sublime fifth element bridging light and vapor — key to high transmutations."
     }
   ]
 }

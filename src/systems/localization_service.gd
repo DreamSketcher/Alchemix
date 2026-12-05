@@ -8,6 +8,7 @@ var _properties_by_id: Dictionary = {}
 var _ingredients_by_id: Dictionary = {}
 var _property_categories: Dictionary = {}
 var _ingredient_categories: Dictionary = {}
+var _ingredient_classes: Dictionary = {}
 var _reaction_categories: Dictionary = {}
 
 
@@ -21,6 +22,7 @@ func configure(catalogs: Dictionary, initial_locale: String = "ru") -> void:
 	_ingredients_by_id = catalogs.get("ingredients_by_id", {})
 	_property_categories = catalogs.get("property_categories", {})
 	_ingredient_categories = catalogs.get("ingredient_categories", {})
+	_ingredient_classes = catalogs.get("ingredient_classes_by_id", {})
 	_reaction_categories = catalogs.get("reaction_categories_by_id", {})
 	set_locale(initial_locale)
 
@@ -86,6 +88,20 @@ func ingredient_category_name(cat_id: String) -> String:
 		return cat_id
 	var entry: Dictionary = _ingredient_categories[cat_id]
 	return str(entry.get("name_" + _locale, entry.get("name", cat_id)))
+
+
+func ingredient_class_name(class_id: String) -> String:
+	if not _ingredient_classes.has(class_id):
+		return class_id
+	var entry: Dictionary = _ingredient_classes[class_id]
+	return str(entry.get("name_" + _locale, entry.get("name_ru", class_id)))
+
+
+func ingredient_class_short_name(class_id: String) -> String:
+	if not _ingredient_classes.has(class_id):
+		return class_id
+	var entry: Dictionary = _ingredient_classes[class_id]
+	return str(entry.get("short_" + _locale, entry.get("short_ru", class_id)))
 
 
 func reaction_category_name(cat_id: String) -> String:

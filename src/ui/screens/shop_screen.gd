@@ -5,6 +5,7 @@ extends Control
 
 var _show_grimoire: bool = false
 var _show_bounties: bool = false
+var _active_class_id: String = "bases"
 var _status_banner: String = ""
 
 
@@ -347,52 +348,151 @@ func _build_cauldron_card(vbox: VBoxContainer, locale: String) -> void:
 
 func _build_bottle_shelf(vbox: VBoxContainer, vis: Dictionary) -> void:
 	var sm: ShopManager = GameSession.shop_mgr
+	var classes_list: Array = GameSession.catalogs.get("ingredient_classes_list", [])
+	var by_class: Dictionary = GameSession.catalogs.get("ingredients_by_class", {})
 	var banned: Array = vis.get("banned_ingredients", [])
-	for ing in GameSession.catalogs.get("ingredients_list", []):
-		var iid: String = str(ing.get("id", ""))
-		var qty: int = int(sm.stock_by_id.get(iid, 0))
-		var is_occ: bool = bool(ing.get("is_occult", false))
-		var known_occ: bool = sm.revealed_occult.has(iid)
-		var is_banned: bool = banned.has(iid)
 
-		var row_card: PanelContainer = PanelContainer.new()
-		var border_c: Color = UITheme.COLOR_DANGER if is_banned else UITheme.COLOR_BORDER
-		row_card.add_theme_stylebox_override(
-			"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, border_c, 8, 7, 1)
-		)
-		var h: HBoxContainer = HBoxContainer.new()
-		h.add_theme_constant_override("separation", 6)
+	var hdr: HBoxContainer = HBoxContainer.new()
+	hdr.add_theme_constant_override("separation", 6)
+	var stitle: Label = UITheme.make_section_title(GameSession.loc.t("shelf_title"), 15, UITheme.COLOR_GOLD)
+	stitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hdr.add_child(stitle)
 
-		var title_s: String = "%s %s (×%d)%s" % [
-			str(ing.get("icon", "•")),
-			GameSession.loc.ingredient_name(iid),
-			qty,
-			" 🚫" if is_banned else "",
-		]
-		var lbl: Label = UITheme.make_section_title(title_s, 14)
-		lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		h.add_child(lbl)
+	var all_btn: Button = Button.new()
+	all_btn.text = "⊞ " + GameSession.loc.t("shelf_all_classes")
+	UITheme.apply_button_style(
+		all_btn,
+		UITheme.COLOR_SURFACE_ALT,
+		UITheme.COLOR_GOLD if _active_class_id == "all" else UITheme.COLOR_BORDER,
+		28
+	)
+	all_btn.pressed.connect(func() -> void:
+		_active_class_id = "bases" if _active_class_id == "all" else "all"
+		refresh_screen()
+	)
+	hdr.add_child(all_btn)
+	vbox.add_child(hdr)
 
-		if is_occ and not known_occ and sm.test_drops_left > 0:
-			var test_btn: Button = Button.new()
-			test_btn.text = "🔍"
-			UITheme.apply_button_style(test_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_PURPLE, 34)
-			test_btn.pressed.connect(func() -> void:
-				sm.test_occult_with_litmus(iid)
-				GameSession.save_current_game()
-				refresh_screen()
+	# Square Class Icon Matrix (each square displays its nested ingredient icons)
+	var cls_flow: HFlowContainer = HFlowContainer.new()
+	cls_flow.add_theme_constant_override("h_separation", 6)
+	cls_flow.add_theme_constant_override("v_separation", 6)
+	for cls_def in classes_list:
+		cls_flow.add_child(_make_class_square_tile(cls_def, by_class.get(str(cls_def.get("id", "")), []), sm))
+	vbox.add_child(cls_flow)
+
+	for cls_def in classes_list:
+		var cid: String = str(cls_def.get("id", ""))
+		if _active_class_id != "all" and _active_class_id != cid:
+			continue
+		var items: Array = by_class.get(cid, [])
+		if items.is_empty():
+			continue
+		var cls_col: Color = Color.from_string(str(cls_def.get("color", "#d4a445")), UITheme.COLOR_GOLD)
+		vbox.add_child(
+			UITheme.make_section_title(
+				"%s %s (%d)" % [str(cls_def.get("icon", "⚗️")), GameSession.loc.ingredient_class_name(cid), items.size()],
+				13,
+				cls_col
 			)
-			h.add_child(test_btn)
+		)
+		var ing_flow: HFlowContainer = HFlowContainer.new()
+		ing_flow.add_theme_constant_override("h_separation", 6)
+		ing_flow.add_theme_constant_override("v_separation", 6)
+		for ing in items:
+			ing_flow.add_child(_make_ingredient_square_tile(ing, cls_def, cls_col, banned, sm))
+		vbox.add_child(ing_flow)
 
-		var pour_btn: Button = Button.new()
-		pour_btn.text = "+"
-		pour_btn.disabled = (not sm.forensic_mode and qty <= 0) or sm.pot_ingredients.size() >= 5
-		UITheme.apply_button_style(pour_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_ACCENT, 34)
-		pour_btn.pressed.connect(func() -> void: _on_pour_pressed(iid))
-		h.add_child(pour_btn)
 
-		row_card.add_child(h)
-		vbox.add_child(row_card)
+func _make_class_square_tile(cls_def: Dictionary, cls_items: Array, sm: ShopManager) -> Button:
+	var cid: String = str(cls_def.get("id", ""))
+	var cls_col: Color = Color.from_string(str(cls_def.get("color", "#d4a445")), UITheme.COLOR_GOLD)
+	var is_active: bool = _active_class_id == cid
+	var total_qty: int = 0
+	var icons_arr: PackedStringArray = PackedStringArray()
+	for idx in range(cls_items.size()):
+		var item: Dictionary = cls_items[idx]
+		total_qty += int(sm.stock_by_id.get(str(item.get("id", "")), 0))
+		if idx < 6:
+			icons_arr.append(str(item.get("icon", "•")))
+	var mini_preview: String = "".join(icons_arr)
+	if cls_items.size() > 6:
+		mini_preview += "+%d" % (cls_items.size() - 6)
+
+	var btn: Button = Button.new()
+	btn.custom_minimum_size = Vector2(78, 78)
+	btn.text = "%s %s\n%s\n%s" % [
+		str(cls_def.get("icon", "⚗️")),
+		"∞" if sm.forensic_mode else ("×%d" % total_qty),
+		mini_preview,
+		GameSession.loc.ingredient_class_short_name(cid),
+	]
+	btn.add_theme_font_size_override("font_size", 11)
+	UITheme.apply_button_style(
+		btn,
+		UITheme.COLOR_SURFACE_ALT if is_active else UITheme.COLOR_SURFACE,
+		cls_col if is_active else cls_col.darkened(0.45),
+		78
+	)
+	btn.pressed.connect(func() -> void:
+		_active_class_id = "all" if _active_class_id == cid else cid
+		refresh_screen()
+	)
+	return btn
+
+
+func _make_ingredient_square_tile(
+	ing: Dictionary, cls_def: Dictionary, cls_col: Color, banned: Array, sm: ShopManager
+) -> PanelContainer:
+	var iid: String = str(ing.get("id", ""))
+	var qty: int = int(sm.stock_by_id.get(iid, 0))
+	var is_occ: bool = bool(ing.get("is_occult", false))
+	var known_occ: bool = sm.revealed_occult.has(iid)
+	var is_banned: bool = banned.has(iid)
+	var border_c: Color = UITheme.COLOR_DANGER if is_banned else cls_col.darkened(0.2)
+
+	var cell: PanelContainer = PanelContainer.new()
+	cell.custom_minimum_size = Vector2(108, 108)
+	cell.tooltip_text = GameSession.loc.ingredient_description(iid)
+	cell.add_theme_stylebox_override(
+		"panel", UITheme.make_panel_style(UITheme.COLOR_SURFACE, border_c, 8, 5, 1)
+	)
+	var cv: VBoxContainer = VBoxContainer.new()
+	cv.add_theme_constant_override("separation", 3)
+
+	var top_h: HBoxContainer = HBoxContainer.new()
+	var tag_lbl: Label = UITheme.make_body_label(
+		"%s%s" % [str(cls_def.get("icon", "•")), "🚫" if is_banned else ""], 11, cls_col
+	)
+	tag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_h.add_child(tag_lbl)
+	top_h.add_child(
+		UITheme.make_body_label("∞" if sm.forensic_mode else ("×%d" % qty), 11, UITheme.COLOR_GOLD)
+	)
+	cv.add_child(top_h)
+
+	var pour_btn: Button = Button.new()
+	pour_btn.text = "%s\n%s" % [str(ing.get("icon", "🧪")), GameSession.loc.ingredient_name(iid)]
+	pour_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pour_btn.disabled = (not sm.forensic_mode and qty <= 0) or sm.pot_ingredients.size() >= 5
+	pour_btn.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	UITheme.apply_button_style(pour_btn, UITheme.COLOR_SURFACE_ALT, cls_col.darkened(0.35), 54)
+	pour_btn.pressed.connect(func() -> void: _on_pour_pressed(iid))
+	cv.add_child(pour_btn)
+
+	if is_occ and not known_occ and sm.test_drops_left > 0:
+		var test_btn: Button = Button.new()
+		test_btn.text = "🔍 Seed"
+		UITheme.apply_button_style(test_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_PURPLE, 22)
+		test_btn.pressed.connect(func() -> void:
+			sm.test_occult_with_litmus(iid)
+			GameSession.save_current_game()
+			refresh_screen()
+		)
+		cv.add_child(test_btn)
+
+	cell.add_child(cv)
+	return cell
 
 
 func _build_night_gazette_and_market(vbox: VBoxContainer) -> void:
