@@ -390,7 +390,7 @@ func _build_night_gazette_and_market(vbox: VBoxContainer) -> void:
 	bribe_btn.disabled = sm.gold < 18 or sm.suspicion <= 0
 	UITheme.apply_button_style(bribe_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_WARN, 38)
 	bribe_btn.pressed.connect(func() -> void:
-		sm.bribe_watch()
+		sm.perform_night_action("bribe")
 		GameSession.save_current_game()
 		GameSession.shop_updated.emit()
 	)
@@ -402,7 +402,7 @@ func _build_night_gazette_and_market(vbox: VBoxContainer) -> void:
 		st_btn.disabled = sm.gold < 20
 		UITheme.apply_button_style(st_btn, UITheme.COLOR_SURFACE_ALT, UITheme.COLOR_DANGER, 38)
 		st_btn.pressed.connect(func() -> void:
-			sm.clear_guild_strike()
+			sm.perform_night_action("clear_strike")
 			GameSession.save_current_game()
 			GameSession.shop_updated.emit()
 		)

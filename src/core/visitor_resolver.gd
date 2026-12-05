@@ -15,10 +15,13 @@ const OCCULT_IDS: Array[String] = [
 static func evaluate_potion_for_visitor(
 	visitor: Dictionary,
 	potion_properties: Array,
-	pot_ingredients: Array = []
+	pot_ingredients: Array = [],
+	pot_potency: Dictionary = {}
 ) -> Dictionary:
 	var props: Array[String] = StateCanonicalizer.canonicalize(potion_properties)
-	var constraint_err: Dictionary = _check_hard_constraints(visitor, pot_ingredients)
+	var constraint_err: Dictionary = _check_hard_constraints(
+		visitor, pot_ingredients, pot_potency
+	)
 	if not constraint_err.is_empty():
 		return constraint_err
 
@@ -75,6 +78,10 @@ static func describe_task_badge(
 		)
 	if bool(visitor.get("requires_occult", false)):
 		parts.append("🔮 Нужна реликвия Seed" if locale == "ru" else "🔮 Needs Seed Relic")
+	if bool(visitor.get("requires_potency", false)):
+		parts.append("🔥 Концентрат II" if locale == "ru" else "🔥 Potency II")
+	if bool(visitor.get("is_nemesis", false)):
+		parts.append("🎭 ОСОБЫЙ ВИЗИТ" if locale == "ru" else "🎭 BOSS ENCOUNTER")
 	var banned: Array = visitor.get("banned_ingredients", [])
 	if not banned.is_empty():
 		var bnames: PackedStringArray = PackedStringArray()
@@ -282,10 +289,56 @@ static func describe_potion_sensory(
 	return lead_desc + suffix
 
 
-static func _check_hard_constraints(visitor: Dictionary, pot_ingredients: Array) -> Dictionary:
+static func _check_hard_constraints(
+	visitor: Dictionary, pot_ingredients: Array, pot_potency: Dictionary = {}
+) -> Dictionary:
 	if pot_ingredients.is_empty():
 		return {}
 
+	var banned_err: Dictionary = _check_banned_and_steps(visitor, pot_ingredients)
+	if not banned_err.is_empty():
+		return banned_err
+
+	if bool(visitor.get("requires_occult", false)):
+		var used_occ: bool = false
+		for iid in pot_ingredients:
+			if OCCULT_IDS.has(str(iid)):
+				used_occ = true
+				break
+		if not used_occ:
+			return _build_wrong_result(
+				"missing_occult",
+				12,
+				-16,
+				12,
+				"«В этом вареве нет ни крупицы подлинной Тайной реликвии! Дешёвая подделка — штраф!»",
+				"\"Not a trace of a true Occult Seed Relic in this phial! Cheap forgery — fined!\"",
+				"ОБМАН КОЛЛЕКЦИОНЕРА: Лавку уличили в попытке сбыть обычный отвар под видом реликвии.",
+				"COLLECTOR DECEIVED: The alley shop tried passing mundane brew without a Seed Relic."
+			)
+
+	if bool(visitor.get("requires_potency", false)):
+		var has_pot2: bool = false
+		for k in pot_potency.keys():
+			if int(pot_potency[k]) >= 2:
+				has_pot2 = true
+				break
+		if not has_pot2:
+			return _build_wrong_result(
+				"weak_potency",
+				11,
+				-15,
+				10,
+				"«Жидковато! Я заказывал Концентрат II степени (используй 🔥 Накал или двойную реакцию)!»",
+				"\"Too diluted! I ordered Potency II (use 🔥 Concentrate or double infusion)!\"",
+				"ПРЕТЕНЗИЯ К КРЕПОСТИ: Заказчик забраковал слабый раствор из Верескового переулка.",
+				"DILUTED BREW: A discerning patron fined the shop over weak potency."
+			)
+
+	return {}
+
+
+static func _check_banned_and_steps(visitor: Dictionary, pot_ingredients: Array) -> Dictionary:
 	var banned: Array = visitor.get("banned_ingredients", [])
 	for bid in banned:
 		if pot_ingredients.has(str(bid)):
@@ -314,36 +367,23 @@ static func _check_hard_constraints(visitor: Dictionary, pot_ingredients: Array)
 			"СОРВАННЫЙ СРОЧНЫЙ ЗАКАЗ: В переулке провалили экстренную варку из-за медлительности.",
 			"BOTCHED RUSH ORDER: An urgent commission failed due to sluggish over-brewing."
 		)
-
-	if bool(visitor.get("requires_occult", false)):
-		var used_occ: bool = false
-		for iid in pot_ingredients:
-			if OCCULT_IDS.has(str(iid)):
-				used_occ = true
-				break
-		if not used_occ:
-			return _build_wrong_result(
-				"missing_occult",
-				12,
-				-16,
-				12,
-				"«В этом вареве нет ни крупицы подлинной Тайной реликвии! Дешёвая подделка — штраф!»",
-				"\"Not a trace of a true Occult Seed Relic in this phial! Cheap forgery — fined!\"",
-				"ОБМАН КОЛЛЕКЦИОНЕРА: Лавку уличили в попытке сбыть обычный отвар под видом реликвии.",
-				"COLLECTOR DECEIVED: The alley shop tried passing mundane brew without a Seed Relic."
-			)
-
 	return {}
 
 
 static func _try_match_twist(visitor: Dictionary, props: Array[String]) -> Dictionary:
 	var twist: Dictionary = visitor.get("twist", {})
 	var twist_req: Array[String] = StateCanonicalizer.canonicalize(twist.get("required", []))
-	if twist_req.is_empty() or not _has_all(props, twist_req):
+	var alt_req: Array[String] = StateCanonicalizer.canonicalize(twist.get("alt_required", []))
+	var matched_req: Array[String] = []
+	if not twist_req.is_empty() and _has_all(props, twist_req):
+		matched_req = twist_req
+	elif not alt_req.is_empty() and _has_all(props, alt_req):
+		matched_req = alt_req
+	if matched_req.is_empty():
 		return {}
 	var taboo: Array[String] = StateCanonicalizer.canonicalize(visitor.get("taboo", []))
 	for tb in taboo:
-		if props.has(tb) and not twist_req.has(tb):
+		if props.has(tb) and not matched_req.has(tb):
 			return {}
 	return {
 		"outcome": "twist",

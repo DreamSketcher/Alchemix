@@ -18,7 +18,7 @@ static func count_quest_space(grammar: Dictionary) -> int:
 	var p_cnt: int = grammar.get("personas", []).size()
 	var d_cnt: int = grammar.get("districts", []).size()
 	var s_cnt: int = grammar.get("scenarios", []).size()
-	return maxi(1, p_cnt * d_cnt * s_cnt * 6)
+	return maxi(1, p_cnt * d_cnt * s_cnt * 7)
 
 
 static func roll_city_event(world_def: Dictionary, grammar: Dictionary, day: int) -> Dictionary:
@@ -72,7 +72,8 @@ static func has_valid_recipe(
 	world_def: Dictionary,
 	ingredients_by_id: Dictionary,
 	visitor: Dictionary,
-	max_steps_cap: int = 4
+	max_steps_cap: int = 4,
+	need_low_heat: bool = false
 ) -> bool:
 	var rules: Array = world_def.get("rules", [])
 	var buckets: Dictionary = ReactionRuleEngine.build_reagent_buckets(rules)
@@ -83,12 +84,12 @@ static func has_valid_recipe(
 	var banned: Array = visitor.get("banned_ingredients", [])
 
 	var queue: Array = [
-		{"state": MixtureState.new([], 0), "seq": [], "instab": 0, "has_occ": false}
+		{"state": MixtureState.new([], 0), "seq": [], "potency": {}, "instab": 0, "has_occ": false}
 	]
 	var visited: Dictionary = {}
 	var head: int = 0
 
-	while head < queue.size() and head < 450:
+	while head < queue.size() and head < 650:
 		var cur: Dictionary = queue[head]
 		head += 1
 		var cur_seq: Array = cur["seq"]
@@ -104,13 +105,21 @@ static func has_valid_recipe(
 			if next_node.is_empty():
 				continue
 			var ev: Dictionary = VisitorResolver.evaluate_potion_for_visitor(
-				visitor, next_node["state"].properties, next_node["seq"]
+				visitor, next_node["state"].properties, next_node["seq"], next_node["potency"]
 			)
 			var outc: String = str(ev.get("outcome", ""))
-			if outc == "clean" or outc == "twist":
+			if (outc == "clean" or outc == "twist") and (
+				not need_low_heat or int(next_node["instab"]) <= 1
+			):
 				return true
-			var vkey: String = "%s|%d|%d" % [
+			var p2_list: Array = []
+			for pk in next_node["potency"].keys():
+				if int(next_node["potency"][pk]) >= 2:
+					p2_list.append(str(pk))
+			p2_list.sort()
+			var vkey: String = "%s|%s|%d|%d" % [
 				next_node["state"].canonical_key(),
+				",".join(PackedStringArray(p2_list)),
 				int(next_node["instab"]),
 				1 if bool(next_node["has_occ"]) else 0,
 			]
@@ -139,9 +148,14 @@ static func _step_cauldron_node(
 			s_props.append(
 				str(world_def.get("occult_secrets", {}).get(sid, {}).get("solo_property", "glow"))
 			)
+		var st0: MixtureState = MixtureState.from_properties(s_props, 0)
+		var pot0: Dictionary = {}
+		for p0 in st0.properties:
+			pot0[p0] = 1
 		return {
-			"state": MixtureState.from_properties(s_props, 0),
+			"state": st0,
 			"seq": next_seq,
+			"potency": pot0,
 			"instab": maxi(0, int(ing_meta.get("volatile", 0))),
 			"has_occ": is_occ,
 		}
@@ -166,9 +180,17 @@ static func _step_cauldron_node(
 	var next_instab: int = maxi(0, int(cur["instab"]) + vol_d)
 	if next_instab >= 3:
 		return {}
+	var next_pot: Dictionary = NemesisArc.compute_next_potency(
+		cur["potency"],
+		prev_state.properties,
+		next_state.properties,
+		ing_meta,
+		step_res.get("transitions", [])
+	)
 	return {
 		"state": next_state,
 		"seq": next_seq,
+		"potency": next_pot,
 		"instab": next_instab,
 		"has_occ": bool(cur["has_occ"]) or is_occ,
 	}
@@ -246,7 +268,7 @@ static func _attach_verified_constraint(
 	day: int,
 	seen_ids: Dictionary
 ) -> Dictionary:
-	var max_mode: int = 6 if day >= 3 else 5
+	var max_mode: int = 7 if day >= 3 else 5
 	var start_mode: int = rng.next_int(max_mode + 1)
 	for offset in range(max_mode + 1):
 		var mode: int = (start_mode + offset) % (max_mode + 1)
@@ -295,6 +317,11 @@ static func _apply_mode_variant(
 		v["task_type"] = "relic_assay"
 		v["requires_occult"] = true
 		v["clean"]["pay"] = int(v["clean"]["pay"]) + 12
+	elif mode == 7:
+		v["id"] = base_id + "_pot2"
+		v["task_type"] = "potency_order"
+		v["requires_potency"] = true
+		v["clean"]["pay"] = int(v["clean"]["pay"]) + 11
 	else:
 		v["id"] = base_id + "_std"
 	return v

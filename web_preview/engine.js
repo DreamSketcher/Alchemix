@@ -619,7 +619,7 @@ export class VisitorResolver {
     return needles.every((n) => haystack.includes(n));
   }
 
-  static checkHardConstraints(visitor, potIngredients = []) {
+  static checkHardConstraints(visitor, potIngredients = [], potPotency = {}) {
     if (!potIngredients || potIngredients.length === 0) return null;
 
     const banned = visitor.banned_ingredients || [];
@@ -692,6 +692,34 @@ export class VisitorResolver {
       }
     }
 
+    if (visitor.requires_potency) {
+      let hasPot2 = false;
+      for (const w of visitor.wanted || []) {
+        if (Number(potPotency[w] || 1) >= 2) hasPot2 = true;
+      }
+      if (!hasPot2) {
+        return {
+          outcome: "wrong",
+          violation: "weak_potency",
+          pay: 0,
+          fine: 9,
+          strike_delta: 1,
+          rep_delta: -15,
+          suspicion_delta: 8,
+          gift_ingredient: "",
+          reply_ru:
+            "«Жидковато! Мне нужен Концентрат II силы (🔥 Концентрат или повторное насыщение)!»",
+          reply_en:
+            '"Too diluted! I ordered Potency II strength (🔥 Concentrate or double infusion)!"',
+          news_ru:
+            "ЖАЛОБА В ЦЕХ: Клиент вернул разбавленное зелье вместо заказанного Концентрата II.",
+          news_en:
+            "GUILD COMPLAINT: A customer rejected a diluted brew instead of Potency II.",
+          tainted_by: [],
+        };
+      }
+    }
+
     return null;
   }
 
@@ -707,17 +735,29 @@ export class VisitorResolver {
     return [];
   }
 
-  static evaluatePotionForVisitor(visitor, potionProperties, potIngredients = []) {
+  static evaluatePotionForVisitor(
+    visitor,
+    potionProperties,
+    potIngredients = [],
+    potPotency = {}
+  ) {
     const props = StateCanonicalizer.canonicalize(potionProperties);
-    const hardErr = VisitorResolver.checkHardConstraints(visitor, potIngredients);
+    const hardErr = VisitorResolver.checkHardConstraints(visitor, potIngredients, potPotency);
     if (hardErr) return hardErr;
 
     const twist = visitor.twist || {};
     const twistReq = StateCanonicalizer.canonicalize(twist.required || []);
+    const twistAlt = StateCanonicalizer.canonicalize(twist.alt_required || []);
     const taboo = StateCanonicalizer.canonicalize(visitor.taboo || []);
+    const matchedTw =
+      twistReq.length > 0 && VisitorResolver.hasAll(props, twistReq)
+        ? twistReq
+        : twistAlt.length > 0 && VisitorResolver.hasAll(props, twistAlt)
+        ? twistAlt
+        : [];
 
-    if (twistReq.length > 0 && VisitorResolver.hasAll(props, twistReq)) {
-      const twistTabooHit = taboo.filter((tb) => props.includes(tb) && !twistReq.includes(tb));
+    if (matchedTw.length > 0) {
+      const twistTabooHit = taboo.filter((tb) => props.includes(tb) && !matchedTw.includes(tb));
       if (twistTabooHit.length === 0) {
         return {
           outcome: "twist",
@@ -830,6 +870,12 @@ export class VisitorResolver {
 
   static describeTaskChips(visitor, ingredientsById, locale = "ru") {
     const chips = [];
+    if (visitor.is_nemesis) {
+      chips.push(locale === "ru" ? "🎭 ПОДОЗРИТЕЛЬНЫЙ ВИЗИТЁР" : "🎭 SUSPECT VISITOR");
+    }
+    if (visitor.requires_potency) {
+      chips.push(locale === "ru" ? "🔥II Концентрат II" : "🔥II Potency II");
+    }
     if (visitor.max_steps) {
       chips.push(
         locale === "ru"
@@ -1042,10 +1088,16 @@ export class ShopEngine {
     this.suspicion = 15;
     this.strikes = 0;
     this.cleanStreak = 0;
+    this.slagVat = 0;
+    this.expeditionDone = false;
     this.potInstability = 0;
     this.potIngredients = [];
     this.potState = new MixtureState([], 0);
+    this.potPotency = {};
     this.testDropsLeft = 1;
+    this.apparatusLeft = 1;
+    this.factions = { guild: 50, watch: 50, syndicate: 50 };
+    this.nemesisState = {};
     this.stockById = {};
     this.upgradesOwned = {};
     this.dailyBounties = [];
@@ -1072,11 +1124,13 @@ export class ShopEngine {
     this.day = 1;
     this.phase = "day";
     this.endlessMode = false;
-    this.gold = Number(shopCfg.starting_gold ?? 35);
+    this.gold = Number(shopCfg.starting_gold ?? 38);
     this.reputation = Number(wc.starting_reputation ?? 50);
     this.suspicion = Number(wc.starting_suspicion ?? 15);
     this.strikes = 0;
     this.cleanStreak = 0;
+    this.slagVat = 0;
+    this.expeditionDone = false;
     this.stockById = {};
     for (const ing of this.catalogs.ingredientsList) {
       this.stockById[ing.id] = Number(ing.starting_stock ?? 2);
@@ -1090,6 +1144,12 @@ export class ShopEngine {
     this.totalQuestsServed = 0;
     this.forensicMode = false;
     this.forensicCase = null;
+    this.factions = NemesisArc.defaultFactions();
+    this.nemesisState = NemesisArc.rollNemesisState(
+      this.world,
+      this.catalogs.questGrammar || {},
+      this.catalogs.ingredientsById
+    );
     this.cityEvent = {};
     this._seenVisitorIds = {};
     this._clearPot();
@@ -1105,9 +1165,10 @@ export class ShopEngine {
 
   getDailyRent() {
     const shopCfg = this.catalogs.balance?.shop || {};
-    const baseRent = this.upgradesOwned.upg_seal
+    let baseRent = this.upgradesOwned.upg_seal
       ? Number(shopCfg.upgraded_daily_rent || 7)
       : Number(shopCfg.daily_rent || 12);
+    if (Number(this.factions?.guild ?? 50) >= 70) baseRent -= 3;
     return Math.max(0, baseRent + Number(this.cityEvent?.rent_delta || 0));
   }
 
@@ -1118,6 +1179,7 @@ export class ShopEngine {
     const discCat = String(this.cityEvent?.discount_cat || "");
     if (discCat === "occult" && ing.is_occult) cost -= 3;
     else if (discCat && ing.category === discCat) cost -= 1;
+    if (ing.is_occult && Number(this.factions?.syndicate ?? 50) >= 70) cost -= 2;
     const highRep = Number(this.catalogs.balance?.shop?.high_rep_threshold || 75);
     if (this.reputation >= highRep) cost -= 1;
     return Math.max(1, cost);
@@ -1162,6 +1224,8 @@ export class ShopEngine {
       }
       this.potIngredients.push(ingId);
       this.potState = MixtureState.fromProperties(startProps, 0);
+      this.potPotency = {};
+      for (const p of this.potState.properties) this.potPotency[p] = 1;
       let vol = Number(ingMeta.volatile || 0);
       if (ingMeta.is_occult && !this.forensicMode) {
         vol -= Number(this.cityEvent?.occult_calm || 0);
@@ -1171,12 +1235,14 @@ export class ShopEngine {
         ok: true,
         exploded: false,
         properties: this.potState.properties.slice(),
+        potency: { ...this.potPotency },
         instability: this.potInstability,
         revealed_secret: newlyRevealedSecret,
         transitions: [],
       };
     }
 
+    const prevProps = this.potState.properties.slice();
     const maxProps = Number(this.catalogs.worldConfig?.max_mixture_properties || 6);
     const stepRes = ReactionRuleEngine.applyStep(
       this.potState,
@@ -1213,12 +1279,20 @@ export class ShopEngine {
 
     this.potIngredients.push(ingId);
     this.potState = nextState;
+    this.potPotency = NemesisArc.computeNextPotency(
+      this.potPotency,
+      prevProps,
+      this.potState.properties,
+      ingMeta,
+      stepRes.transitions
+    );
     this._recordDiscoveredTransitions(stepRes.transitions);
 
     return {
       ok: true,
       exploded: false,
       properties: this.potState.properties.slice(),
+      potency: { ...this.potPotency },
       instability: this.potInstability,
       revealed_secret: newlyRevealedSecret,
       transitions: stepRes.transitions,
@@ -1247,6 +1321,7 @@ export class ShopEngine {
       const target = baseImpurities.find((imp) => cur.includes(imp));
       if (!target) return { ok: false, error: "no_base_impurity" };
       this.apparatusLeft -= 1;
+      delete this.potPotency[target];
       this.potState = MixtureState.fromProperties(
         cur.filter((p) => p !== target),
         this.potState.operationCount
@@ -1256,6 +1331,34 @@ export class ShopEngine {
         action: "distill",
         removed: target,
         properties: this.potState.properties.slice(),
+      };
+    }
+    if (action === "concentrate") {
+      if (this.potInstability + 1 >= this.getExplosionThreshold()) {
+        return { ok: false, error: "too_unstable" };
+      }
+      const vis = this.getCurrentVisitor() || {};
+      const pref = [...(vis.wanted || []), ...(vis.twist?.required || [])];
+      let bestProp = "";
+      let bestScore = -1;
+      for (const p of this.potState.properties) {
+        if (Number(this.potPotency[p] || 1) >= 2) continue;
+        const sc =
+          Number(this.catalogs.propertiesById[p]?.tier || 0) + (pref.includes(p) ? 10 : 0);
+        if (sc > bestScore) {
+          bestScore = sc;
+          bestProp = p;
+        }
+      }
+      if (!bestProp) return { ok: false, error: "already_max_potency" };
+      this.apparatusLeft -= 1;
+      this.potInstability += 1;
+      this.potPotency[bestProp] = 2;
+      return {
+        ok: true,
+        action: "concentrate",
+        boosted: bestProp,
+        instability: this.potInstability,
       };
     }
     return { ok: false, error: "unknown_action" };
@@ -1319,6 +1422,11 @@ export class ShopEngine {
         this.gold += pay;
         this.reputation = Math.max(0, Math.min(100, this.reputation + 10));
         this.suspicion = Math.max(0, Math.min(100, this.suspicion - relief));
+        this.factions.watch = Math.max(0, Math.min(100, Number(this.factions.watch ?? 50) + 14));
+        const prevClues = Number(this.nemesisState?.clues_found || 0);
+        if (this.nemesisState && prevClues < 3) {
+          this.nemesisState.clues_found = prevClues + 1;
+        }
         const item = {
           day: this.day,
           news_ru: `РАСКРЫТО (${this.forensicCase.title_ru}): Алхимик блестяще восстановил картину инцидента!`,
@@ -1327,7 +1435,14 @@ export class ShopEngine {
         };
         this.todayNews.push(item);
         this.chronicleHistory.push(item);
-        return { ok: true, solved: true, pay, suspicion_relief: relief, eval: ev };
+        return {
+          ok: true,
+          solved: true,
+          pay,
+          suspicion_relief: relief,
+          nemesis_clue_unlocked: Number(this.nemesisState?.clues_found || 0) > prevClues,
+          eval: ev,
+        };
       }
       const rem = Number(this.forensicCase.attempts_left || 1) - 1;
       this.forensicCase.attempts_left = rem;
@@ -1385,6 +1500,7 @@ export class ShopEngine {
     this.gold += pay;
     this.reputation = Math.max(0, Math.min(100, this.reputation + 6));
     this.suspicion = Math.max(0, Math.min(100, this.suspicion - 4));
+    this.factions.guild = Math.max(0, Math.min(100, Number(this.factions.guild ?? 50) + 8));
     const gift = String(target.gift_ingredient || "");
     if (gift && this.stockById[gift] !== undefined) {
       this.stockById[gift] += 1;
@@ -1403,7 +1519,24 @@ export class ShopEngine {
   }
 
   dumpPot() {
+    let recycledIngredient = "";
+    if (!this.forensicMode && this.potIngredients.length >= 2) {
+      this.slagVat += 1;
+      if (this.slagVat >= 3) {
+        this.slagVat = 0;
+        recycledIngredient = NemesisArc.rollSlagReagent(
+          this.world,
+          this.catalogs.ingredientsList,
+          this.day,
+          this.totalQuestsServed
+        );
+        if (recycledIngredient && this.stockById[recycledIngredient] !== undefined) {
+          this.stockById[recycledIngredient] += 1;
+        }
+      }
+    }
     this._clearPot();
+    return { ok: true, slag_vat: this.slagVat, recycled_ingredient: recycledIngredient };
   }
 
   serveCurrentVisitor() {
@@ -1415,7 +1548,8 @@ export class ShopEngine {
     const res = VisitorResolver.evaluatePotionForVisitor(
       vis,
       this.potState.properties,
-      this.potIngredients
+      this.potIngredients,
+      this.potPotency
     );
     this._applyVisitorResolution(vis, res, this.potState.properties, this.potIngredients);
     this._clearPot();
@@ -1461,6 +1595,44 @@ export class ShopEngine {
     return { ok: true, gold: this.gold, upgradeId };
   }
 
+  performNightAction(action) {
+    if (this.phase !== "night") return { ok: false, error: "not_night" };
+    if (action === "bribe") return this.bribeWatch();
+    if (action === "clear_strike") return this.clearGuildStrike();
+    if (String(action).startsWith("exp_")) {
+      if (this.expeditionDone) return { ok: false, error: "already_sent" };
+      const res = NemesisArc.resolveExpedition(
+        this.world,
+        this.catalogs.ingredientsList,
+        this.day,
+        action
+      );
+      if (!res.ok) return res;
+      if (this.gold < res.cost) return { ok: false, error: "not_enough_gold" };
+      this.gold -= res.cost;
+      this.expeditionDone = true;
+      for (const iid of res.loot) {
+        if (this.stockById[iid] !== undefined) this.stockById[iid] += 1;
+      }
+      let susD = Number(res.suspicion_delta || 0);
+      if (susD > 0) susD = this._scalePositiveSuspicion(susD);
+      this.suspicion = Math.max(0, Math.min(100, this.suspicion + susD));
+      if (res.clue_add > 0 && this.nemesisState) {
+        this.nemesisState.clues_found = Math.min(
+          3,
+          Number(this.nemesisState.clues_found || 0) + res.clue_add
+        );
+      }
+      return {
+        ok: true,
+        loot: res.loot,
+        clue_added: res.clue_add > 0,
+        clues_found: Number(this.nemesisState?.clues_found || 0),
+      };
+    }
+    return { ok: false, error: "unknown_night_action" };
+  }
+
   bribeWatch() {
     const shopCfg = this.catalogs.balance?.shop || {};
     const cost = Number(shopCfg.bribe_cost || 18);
@@ -1491,12 +1663,16 @@ export class ShopEngine {
     }
     const campaignDays = Number(shopCfg.campaign_days || 7);
     if (this.day >= campaignDays && !this.endlessMode) {
-      this.phase = "victory";
+      this.phase = this.nemesisState?.unmasked ? "victory_detective" : "victory";
       return { ok: true, phase: this.phase };
     }
     this.day += 1;
     this.phase = "day";
     this.forensicMode = false;
+    this.expeditionDone = false;
+    if (Number(this.factions?.watch ?? 50) >= 70) {
+      this.suspicion = Math.max(0, Math.min(100, this.suspicion - 8));
+    }
     if (this.reputation <= Number(shopCfg.low_rep_threshold || 25)) {
       this.suspicion = Math.max(
         0,
@@ -1515,6 +1691,7 @@ export class ShopEngine {
     this.day += 1;
     this.phase = "day";
     this.forensicMode = false;
+    this.expeditionDone = false;
     this.todayNews = [];
     this.lastVisitorFeedback = null;
     this._clearPot();
@@ -1523,7 +1700,7 @@ export class ShopEngine {
 
   serialize() {
     return {
-      save_version: 5,
+      save_version: 6,
       seed: this.world?.seed || "48291",
       day: this.day,
       phase: this.phase,
@@ -1533,9 +1710,13 @@ export class ShopEngine {
       suspicion: this.suspicion,
       strikes: this.strikes,
       cleanStreak: this.cleanStreak,
+      slagVat: this.slagVat,
+      expeditionDone: this.expeditionDone,
       totalQuestsServed: this.totalQuestsServed,
       stockById: { ...this.stockById },
       upgradesOwned: { ...this.upgradesOwned },
+      factions: { ...this.factions },
+      nemesisState: this.nemesisState ? { ...this.nemesisState } : {},
       dailyBounties: this.dailyBounties.map((b) => ({ ...b })),
       forensicCase: this.forensicCase ? { ...this.forensicCase } : null,
       cityEvent: this.cityEvent ? { ...this.cityEvent } : {},
@@ -1550,7 +1731,7 @@ export class ShopEngine {
   }
 
   restore(data) {
-    if (!data || ![3, 4, 5].includes(Number(data.save_version))) return false;
+    if (!data || ![3, 4, 5, 6].includes(Number(data.save_version))) return false;
     this.startNewRun(data.seed || "48291");
     this.day = Number(data.day || 1);
     this.phase = String(data.phase || "day");
@@ -1560,10 +1741,14 @@ export class ShopEngine {
     this.suspicion = Number(data.suspicion ?? 15);
     this.strikes = Number(data.strikes ?? 0);
     this.cleanStreak = Number(data.cleanStreak ?? 0);
+    this.slagVat = Number(data.slagVat ?? 0);
+    this.expeditionDone = Boolean(data.expeditionDone);
     this.totalQuestsServed = Number(data.totalQuestsServed ?? 0);
     this.forensicMode = false;
     this.stockById = { ...this.stockById, ...(data.stockById || {}) };
     this.upgradesOwned = { ...(data.upgradesOwned || {}) };
+    if (data.factions) this.factions = { ...this.factions, ...data.factions };
+    if (data.nemesisState) this.nemesisState = { ...this.nemesisState, ...data.nemesisState };
     this.revealedOccult = { ...(data.revealedOccult || {}) };
     this.discoveredRecipes = Array.isArray(data.discoveredRecipes) ? data.discoveredRecipes : [];
     this.todayNews = Array.isArray(data.todayNews) ? data.todayNews : [];
@@ -1609,6 +1794,7 @@ export class ShopEngine {
   _clearPot() {
     this.potIngredients = [];
     this.potState = new MixtureState([], 0);
+    this.potPotency = {};
     this.potInstability = 0;
   }
 
@@ -1627,6 +1813,7 @@ export class ShopEngine {
     const rawPen = Number(this.catalogs.balance?.shop?.explosion_suspicion_penalty || 14);
     const pen = this._scalePositiveSuspicion(rawPen);
     this.suspicion = Math.max(0, Math.min(100, this.suspicion + pen));
+    this.factions.watch = Math.max(0, Math.min(100, Number(this.factions.watch ?? 50) - 5));
     if (this.suspicion >= 100) {
       this.phase = "defeat_arrest";
     }
@@ -1646,8 +1833,10 @@ export class ShopEngine {
   }
 
   _apparatusPerVisitor() {
-    const base = Number(this.catalogs.balance?.shop?.free_apparatus_per_visitor ?? 1);
-    return base + (this.upgradesOwned.upg_retort ? 1 : 0);
+    let base = Number(this.catalogs.balance?.shop?.free_apparatus_per_visitor ?? 1);
+    if (this.upgradesOwned.upg_retort) base += 1;
+    if (Number(this.factions?.guild ?? 50) >= 70) base += 1;
+    return base;
   }
 
   _buildDayVisitors() {
@@ -1656,6 +1845,17 @@ export class ShopEngine {
       `${this.world.normalized_seed}::day_${this.day}`,
       this.world.generator_version
     );
+    this._dayQueue = [];
+
+    if (
+      this.day >= 6 &&
+      this.nemesisState &&
+      Object.keys(this.nemesisState).length > 0 &&
+      !this.nemesisState.confronted
+    ) {
+      this._dayQueue.push(NemesisArc.buildNemesisVisitor(this.nemesisState));
+    }
+
     const eligibleUnseen = [];
     const eligibleAny = [];
     for (const v of this.catalogs.visitorsList) {
@@ -1665,14 +1865,13 @@ export class ShopEngine {
       }
     }
     const shufStory = rng.shuffleCopy(eligibleUnseen.length > 0 ? eligibleUnseen : eligibleAny);
-    this._dayQueue = [];
-    if (shufStory.length > 0) {
+    if (shufStory.length > 0 && this._dayQueue.length < perDay) {
       this._dayQueue.push(shufStory[0]);
     }
 
     const grammar = this.catalogs.questGrammar || {};
     let slot = 1;
-    while (this._dayQueue.length < perDay && slot <= perDay + 4) {
+    while (this._dayQueue.length < perDay && slot <= perDay + 5) {
       const pvis = QuestComposer.composeProceduralVisitor(
         this.world,
         grammar,
@@ -1711,6 +1910,12 @@ export class ShopEngine {
     this.totalQuestsServed += 1;
     const shopCfg = this.catalogs.balance?.shop || {};
 
+    if (vis.is_nemesis && this.nemesisState) {
+      this.nemesisState.confronted = true;
+      if (res.outcome === "twist") this.nemesisState.unmasked = true;
+      else if (res.outcome === "clean") this.nemesisState.colluded = true;
+    }
+
     let p = Number(res.pay || 0);
     if (p > 0) {
       if (this.reputation >= Number(shopCfg.high_rep_threshold || 75)) {
@@ -1722,8 +1927,15 @@ export class ShopEngine {
       if (bonusProps.some((bp) => potProps.includes(bp))) {
         p *= Number(this.cityEvent?.pay_mult || 1.0);
       }
-      if (res.outcome === "twist" && this.cityEvent?.twist_mult) {
-        p *= Number(this.cityEvent.twist_mult);
+      if (res.outcome === "twist") {
+        if (this.cityEvent?.twist_mult) p *= Number(this.cityEvent.twist_mult);
+        if (Number(this.factions?.syndicate ?? 50) >= 70) p *= 1.2;
+      }
+      if (
+        (res.outcome === "clean" || res.outcome === "twist") &&
+        Object.values(this.potPotency || {}).some((lv) => Number(lv) >= 2)
+      ) {
+        p *= 1.2;
       }
       p = Math.round(p);
       if (res.outcome === "clean") p += Number(this.cityEvent?.pure_bonus || 0);
@@ -1747,7 +1959,9 @@ export class ShopEngine {
         this.gold -= baseFine;
       } else {
         this.gold = 0;
-        confiscatedIng = this._confiscateOneBottle();
+        if (Number(this.factions?.watch ?? 50) < 70) {
+          confiscatedIng = this._confiscateOneBottle();
+        }
       }
     }
 
@@ -1759,6 +1973,7 @@ export class ShopEngine {
     this.reputation = Math.max(0, Math.min(100, this.reputation + repAdd));
     const susDelta = this._scalePositiveSuspicion(Number(res.suspicion_delta || 0));
     this.suspicion = Math.max(0, Math.min(100, this.suspicion + susDelta));
+    NemesisArc.applyVisitorFactions(this.factions, vis, res);
 
     const strikeAdd = Number(res.strike_delta || 0);
     if (strikeAdd > 0) {
@@ -1851,7 +2066,8 @@ export class CombinationSolver {
     ingredientsById,
     visitor,
     maxDepth = 4,
-    maxResults = 3
+    maxResults = 3,
+    needLowHeat = false
   ) {
     const banned = new Set(visitor.banned_ingredients || []);
     const allIds = Object.keys(ingredientsById)
@@ -1872,9 +2088,12 @@ export class CombinationSolver {
       const st = MixtureState.fromProperties(props, 0);
       const initInstab = Math.max(0, Number(meta.volatile || 0));
       if (initInstab >= 3) continue;
+      const pot0 = {};
+      for (const p0 of st.properties) pot0[p0] = 1;
       queue.push({
         state: st,
         seq: [bid],
+        potency: pot0,
         instab: initInstab,
         hasOcc: Boolean(meta.is_occult),
       });
@@ -1886,9 +2105,13 @@ export class CombinationSolver {
       const evalRes = VisitorResolver.evaluatePotionForVisitor(
         visitor,
         cur.state.properties,
-        cur.seq
+        cur.seq,
+        cur.potency
       );
-      if (evalRes.outcome === "clean" || evalRes.outcome === "twist") {
+      if (
+        (evalRes.outcome === "clean" || evalRes.outcome === "twist") &&
+        (!needLowHeat || cur.instab <= 1)
+      ) {
         results.push({ seq: cur.seq, outcome: evalRes.outcome, properties: cur.state.properties });
         continue;
       }
@@ -1918,13 +2141,25 @@ export class CombinationSolver {
         const nextInstab = Math.max(0, cur.instab + volD);
         if (nextInstab >= 3) continue;
 
+        const nextPot = NemesisArc.computeNextPotency(
+          cur.potency,
+          cur.state.properties,
+          nextSt.properties,
+          meta,
+          step.transitions
+        );
+        const p2Key = Object.keys(nextPot)
+          .filter((k) => Number(nextPot[k]) >= 2)
+          .sort()
+          .join(",");
         const nextOcc = cur.hasOcc || isOcc;
-        const vKey = `${nextSt.stateKey}@${cur.seq.length + 1}@${nextInstab}@${nextOcc ? 1 : 0}`;
+        const vKey = `${nextSt.stateKey}@${p2Key}@${cur.seq.length + 1}@${nextInstab}@${nextOcc ? 1 : 0}`;
         if (visited.has(vKey)) continue;
         visited.add(vKey);
         queue.push({
           state: nextSt,
           seq: cur.seq.concat([rid]),
+          potency: nextPot,
           instab: nextInstab,
           hasOcc: nextOcc,
         });
@@ -1948,7 +2183,7 @@ export class QuestComposer {
     const pCnt = (grammar?.personas || []).length;
     const dCnt = (grammar?.districts || []).length;
     const sCnt = (grammar?.scenarios || []).length;
-    return Math.max(1, pCnt * dCnt * sCnt * 6);
+    return Math.max(1, pCnt * dCnt * sCnt * 7);
   }
 
   static rollCityEvent(worldDef, grammar, day) {
@@ -1990,10 +2225,16 @@ export class QuestComposer {
     return null;
   }
 
-  static hasValidRecipe(worldDef, ingredientsById, visitor, maxStepsCap = 4) {
+  static hasValidRecipe(worldDef, ingredientsById, visitor, maxStepsCap = 4, needLowHeat = false) {
     return (
-      CombinationSolver.findRecipesForVisitor(worldDef, ingredientsById, visitor, maxStepsCap, 1)
-        .length > 0
+      CombinationSolver.findRecipesForVisitor(
+        worldDef,
+        ingredientsById,
+        visitor,
+        maxStepsCap,
+        1,
+        needLowHeat
+      ).length > 0
     );
   }
 
@@ -2058,7 +2299,7 @@ export class QuestComposer {
   }
 
   static _attachVerifiedConstraint(worldDef, ingredientsById, baseVis, rng, day, seenIds) {
-    const maxMode = day >= 3 ? 6 : 5;
+    const maxMode = day >= 3 ? 7 : 5;
     const startMode = rng.nextInt(maxMode + 1);
     for (let offset = 0; offset <= maxMode; offset++) {
       const mode = (startMode + offset) % (maxMode + 1);
@@ -2105,6 +2346,11 @@ export class QuestComposer {
       v.task_type = "relic_assay";
       v.requires_occult = true;
       v.clean.pay += 12;
+    } else if (mode === 7) {
+      v.id = `${baseId}_pot2`;
+      v.task_type = "potency_order";
+      v.requires_potency = true;
+      v.clean.pay += 11;
     } else {
       v.id = `${baseId}_std`;
     }
@@ -2290,3 +2536,230 @@ export class ForensicGenerator {
     return { seq, props: state.properties.slice(), instab, reactions };
   }
 }
+
+export class NemesisArc {
+  static BASES = ["spring_water", "rock_oil", "grape_spirit", "vitriol", "wild_honey"];
+  static RELICS = ["mandrake_root", "basilisk_tear", "star_resin", "phoenix_ash"];
+
+  static rollNemesisState(worldDef, grammar, ingredientsById) {
+    const profiles = grammar?.nemesis_profiles || [];
+    const districts = grammar?.districts || [];
+    if (profiles.length === 0 || districts.length === 0) return {};
+
+    const seedStr = String(worldDef.normalized_seed || "48291");
+    const rng = new DeterministicRng(
+      `nemesis|${seedStr}`,
+      String(worldDef.generator_version || "4.0.0")
+    );
+    const prof = profiles[rng.nextInt(profiles.length)];
+    const dist = districts[rng.nextInt(districts.length)];
+    const sigBase = NemesisArc.BASES[rng.nextInt(NemesisArc.BASES.length)];
+    const sigRelic = NemesisArc.RELICS[rng.nextInt(NemesisArc.RELICS.length)];
+    const bMeta = ingredientsById[sigBase] || {};
+    const rMeta = ingredientsById[sigRelic] || {};
+    const locRu = String(dist.loc_ru || "");
+    const locEn = String(dist.loc_en || "");
+
+    return {
+      id: String(prof.id || "nem_phantom"),
+      portrait: String(prof.portrait || "🎭"),
+      alias_ru: String(prof.alias_ru || "Фантом"),
+      alias_en: String(prof.alias_en || "The Phantom"),
+      cover_name_ru: String(prof.cover_name_ru || "Незнакомец"),
+      cover_name_en: String(prof.cover_name_en || "Stranger"),
+      sig_base: sigBase,
+      sig_relic: sigRelic,
+      hideout_ru: locRu,
+      hideout_en: locEn,
+      clues_found: 0,
+      confronted: false,
+      unmasked: false,
+      colluded: false,
+      wanted: (prof.wanted || ["corrosion"]).slice(),
+      quote_ru: String(prof.quote_ru || ""),
+      quote_en: String(prof.quote_en || ""),
+      hint_ru: String(prof.hint_ru || ""),
+      hint_en: String(prof.hint_en || ""),
+      clue_1_ru: `Почерк №1: во всех инцидентах Фантом берёт за основу «${bMeta.name_ru || sigBase}».`,
+      clue_1_en: `Calling Card #1: The Phantom favors '${bMeta.name_en || sigBase}' as a base.`,
+      clue_2_ru: `Почерк №2: следы обуви ведут в тайное логово — ${locRu}.`,
+      clue_2_en: `Calling Card #2: Tracks lead back to a hideout in ${locEn}.`,
+      clue_3_ru: `Почерк №3: это «${prof.alias_ru || ""}»! Любимая реликвия — «${rMeta.name_ru || sigRelic}». На 6–7 день жди визита в лавку!`,
+      clue_3_en: `Calling Card #3: Identity confirmed — '${prof.alias_en || ""}' (uses '${rMeta.name_en || sigRelic}'). Expect a visit on Day 6–7!`,
+    };
+  }
+
+  static buildNemesisVisitor(nem) {
+    const aliasRu = String(nem.alias_ru || "Фантом");
+    const aliasEn = String(nem.alias_en || "The Phantom");
+    const known = Number(nem.clues_found || 0) >= 2;
+    return {
+      id: `boss_${nem.id || "phantom"}`,
+      is_nemesis: true,
+      archetype: "nemesis",
+      day_min: 6,
+      task_type: "nemesis_showdown",
+      portrait: String(nem.portrait || "🎭"),
+      name_ru: known ? `${aliasRu} (Тень!)` : String(nem.cover_name_ru || ""),
+      name_en: known ? `${aliasEn} (Phantom!)` : String(nem.cover_name_en || ""),
+      quote_ru: String(nem.quote_ru || ""),
+      quote_en: String(nem.quote_en || ""),
+      hint_ru: String(nem.hint_ru || ""),
+      hint_en: String(nem.hint_en || ""),
+      wanted: (nem.wanted || ["corrosion"]).slice(),
+      taboo: ["smoke"],
+      base_pay: 48,
+      clean: {
+        pay: 48,
+        rep: -4,
+        suspicion: 20,
+        reply_ru:
+          "«Значит, мы заодно, коллега… Держи полновесное золото и молчи о нашей встрече!»",
+        reply_en:
+          "\"So we're partners in crime, colleague... Keep the gold and hold your tongue!\"",
+        news_ru: `СЕНСАЦИЯ: Серийный отравитель «${aliasRu}» провернул последнее дело и скрылся из города!`,
+        news_en: `SENSATION: Serial alchemist '${aliasEn}' pulled off one final job and vanished!`,
+      },
+      tainted: {
+        pay: 10,
+        rep: -14,
+        suspicion: 18,
+        reply_ru: "«Жалкая стряпня! Неудивительно, что ты прозябаешь в переулке.»",
+        reply_en: '"Pathetic swill! No wonder you rot in a back alley."',
+        news_ru: "СЛУХИ: Таинственный заказчик устроил разнос в лавке Верескового переулка.",
+        news_en: "RUMOR: A mysterious patron mocked the Heather Alley apothecary.",
+      },
+      twist: {
+        required: ["truth"],
+        alt_required: ["lethargy"],
+        pay: 65,
+        rep: 25,
+        suspicion: -40,
+        gift_ingredient: "phoenix_ash",
+        reply_ru:
+          "«Что… язык не слушается… Караул?! Проклятье, ты вычислил меня по осколкам!!»",
+        reply_en: '"Wait... my limbs... The Watch?! Curse you — you traced my shards!!"',
+        news_ru: `ТРИУМФ СЫСКА: Неуловимый «${aliasRu}» схвачен с поличным прямо у окна алхимика Верескового переулка!`,
+        news_en: `TRIUMPH: Notorious '${aliasEn}' was trapped red-handed at the Heather Alley apothecary!`,
+      },
+      refuse: {
+        rep: -2,
+        suspicion: 4,
+        reply_ru: "«Осторожничаешь? Что ж, прощай, сыщик…»",
+        reply_en: '"Playing it safe? Farewell then, detective..."',
+      },
+    };
+  }
+
+  static defaultFactions() {
+    return { guild: 50, watch: 50, syndicate: 50 };
+  }
+
+  static applyVisitorFactions(factions, vis, res) {
+    const clamp = (v) => Math.max(0, Math.min(100, v));
+    const outc = String(res.outcome || "");
+    const susD = Number(res.suspicion_delta || 0);
+    if (vis.is_nemesis) {
+      if (outc === "twist") {
+        factions.watch = clamp(Number(factions.watch ?? 50) + 25);
+        factions.guild = clamp(Number(factions.guild ?? 50) + 15);
+        factions.syndicate = clamp(Number(factions.syndicate ?? 50) - 12);
+      } else if (outc === "clean") {
+        factions.syndicate = clamp(Number(factions.syndicate ?? 50) + 20);
+        factions.watch = clamp(Number(factions.watch ?? 50) - 14);
+      }
+      return;
+    }
+    if (outc === "clean") {
+      factions.guild = clamp(Number(factions.guild ?? 50) + 5);
+      factions.watch = clamp(Number(factions.watch ?? 50) + 2);
+    } else if (outc === "twist") {
+      if (susD > 0) {
+        factions.syndicate = clamp(Number(factions.syndicate ?? 50) + 8);
+        factions.watch = clamp(Number(factions.watch ?? 50) - 4);
+      } else {
+        factions.guild = clamp(Number(factions.guild ?? 50) + 7);
+        factions.watch = clamp(Number(factions.watch ?? 50) + 4);
+      }
+    } else if (outc === "wrong" || outc === "tainted") {
+      factions.guild = clamp(Number(factions.guild ?? 50) - 9);
+    }
+  }
+
+  static resolveExpedition(worldDef, ingredientsList, day, kind) {
+    const rng = new DeterministicRng(
+      `exped|${worldDef.normalized_seed || "48291"}|d=${day}|${kind}`,
+      String(worldDef.generator_version || "4.0.0")
+    );
+    const mundane = [];
+    const occult = [];
+    for (const ing of ingredientsList) {
+      if (ing.is_occult) occult.push(ing.id);
+      else mundane.push(ing.id);
+    }
+    if (kind === "exp_marsh") {
+      return {
+        ok: true,
+        cost: 6,
+        suspicion_delta: 0,
+        clue_add: 0,
+        loot: [
+          mundane[rng.nextInt(mundane.length)],
+          mundane[rng.nextInt(mundane.length)],
+          mundane[rng.nextInt(mundane.length)],
+        ],
+      };
+    }
+    if (kind === "exp_mine") {
+      return {
+        ok: true,
+        cost: 9,
+        suspicion_delta: 6,
+        clue_add: 0,
+        loot: [
+          mundane[rng.nextInt(mundane.length)],
+          mundane[rng.nextInt(mundane.length)],
+          occult[rng.nextInt(occult.length)],
+        ],
+      };
+    }
+    if (kind === "exp_tail") {
+      return {
+        ok: true,
+        cost: 10,
+        suspicion_delta: -8,
+        clue_add: 1,
+        loot: [mundane[rng.nextInt(mundane.length)]],
+      };
+    }
+    return { ok: false, error: "unknown_expedition" };
+  }
+
+  static rollSlagReagent(worldDef, ingredientsList, day, questsServed) {
+    const pool = ingredientsList.filter((ing) => !ing.is_base).map((ing) => ing.id);
+    if (pool.length === 0) return "";
+    const rng = new DeterministicRng(
+      `slag|${worldDef.normalized_seed || "48291"}|d=${day}|q=${questsServed}`,
+      String(worldDef.generator_version || "4.0.0")
+    );
+    return pool[rng.nextInt(pool.length)];
+  }
+
+  static computeNextPotency(prevPotency, prevProps, nextProps, ingMeta, transitions) {
+    const reinforced = new Set();
+    for (const ip of ingMeta.properties || []) {
+      if (prevProps.includes(String(ip))) reinforced.add(String(ip));
+    }
+    for (const tr of transitions || []) {
+      const outP = String(tr.output_property || "");
+      if (prevProps.includes(outP)) reinforced.add(outP);
+    }
+    const nextPot = {};
+    for (const p of nextProps) {
+      const prevLv = Number(prevPotency[p] || 1);
+      nextPot[p] = prevLv >= 2 || reinforced.has(p) ? 2 : 1;
+    }
+    return nextPot;
+  }
+}
+

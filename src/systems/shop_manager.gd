@@ -1,9 +1,8 @@
 class_name ShopManager
 extends RefCounted
-## Manages the Shady Apothecary v0.5 ("Криминалистика и 1 000+ Заказов") loop:
-## Day/Night cycle, 24,000+ solver-verified QuestComposer quests, Forensic Incident
-## Reconstruction mini-events, Tactical Lab Apparatus (`distill` / `vent`), Daily City
-## World Events, Guild Bounties, fines & Guild Strikes (`defeat_reputation`), and Upgrades.
+## Manages the Shady Apothecary v0.6 ("Охота на Тень, Фракции и Тайный Подвал"):
+## 52,500+ QuestComposer quests, Forensic Incident Reconstruction, 7-Day Phantom Nemesis Arc,
+## Potency II (`concentrate` & reinforcement), 3 City Factions, Cellar Slag Vat, and Night Expeditions.
 
 const BASE_IMPURITIES: Array[String] = [
 	"aqua",
@@ -23,13 +22,18 @@ var reputation: int = 50
 var suspicion: int = 15
 var strikes: int = 0
 var clean_streak: int = 0
+var slag_vat: int = 0
+var expedition_done: bool = false
 var pot_instability: int = 0
 var pot_ingredients: Array[String] = []
 var pot_state: MixtureState = MixtureState.new([], 0)
+var pot_potency: Dictionary = {}
 var test_drops_left: int = 1
 var apparatus_left: int = 1
 var forensic_mode: bool = false
 var forensic_case: Dictionary = {}
+var nemesis_state: Dictionary = {}
+var factions: Dictionary = {"guild": 50, "watch": 50, "syndicate": 50}
 var city_event: Dictionary = {}
 var day_queue: Array = []
 var visitor_idx: int = 0
@@ -90,8 +94,14 @@ func configure_new_run(
 	suspicion = int(world_cfg.get("starting_suspicion", 15))
 	strikes = 0
 	clean_streak = 0
+	slag_vat = 0
+	expedition_done = false
 	total_quests_served = 0
 	forensic_mode = false
+	factions = NemesisArc.default_factions()
+	nemesis_state = NemesisArc.roll_nemesis_state(
+		_world_def, _quest_grammar, _ingredients_by_id
+	)
 	upgrades_owned.clear()
 	revealed_occult.clear()
 	discovered_recipes.clear()
@@ -105,6 +115,8 @@ func configure_new_run(
 
 
 func get_explosion_threshold() -> int:
+	if forensic_mode:
+		return 3
 	return _base_explode_at + (1 if upgrades_owned.has("upg_coil") else 0)
 
 
@@ -112,6 +124,8 @@ func get_daily_rent() -> int:
 	var base_r: int = int(_shop_cfg.get("daily_rent", 12))
 	if upgrades_owned.has("upg_seal"):
 		base_r = int(_shop_cfg.get("upgraded_daily_rent", 7))
+	if int(factions.get("guild", 50)) >= 70:
+		base_r -= 3
 	return maxi(0, base_r + int(city_event.get("rent_delta", 0)))
 
 
@@ -144,22 +158,11 @@ func use_apparatus(action: String) -> Dictionary:
 	if phase != "day" or forensic_mode or apparatus_left <= 0 or pot_ingredients.is_empty():
 		return {"ok": false, "error": "apparatus_unavailable"}
 	if action == "vent":
-		if pot_instability <= 0:
-			return {"ok": false, "error": "already_stable"}
-		apparatus_left -= 1
-		pot_instability = maxi(0, pot_instability - 1)
-		return {"ok": true, "action": "vent", "instability": pot_instability}
+		return _apparatus_vent()
 	if action == "distill":
-		var filtered: String = _strip_first_base_impurity()
-		if filtered.is_empty():
-			return {"ok": false, "error": "no_base_impurity"}
-		apparatus_left -= 1
-		return {
-			"ok": true,
-			"action": "distill",
-			"removed": filtered,
-			"properties": pot_state.properties.duplicate(),
-		}
+		return _apparatus_distill()
+	if action == "concentrate":
+		return _apparatus_concentrate()
 	return {"ok": false, "error": "unknown_action"}
 
 
@@ -196,6 +199,7 @@ func submit_guild_bounty(bounty_id: String = "") -> Dictionary:
 	gold += pay
 	reputation = clampi(reputation + 6, 0, 100)
 	suspicion = clampi(suspicion - 4, 0, 100)
+	factions["guild"] = clampi(int(factions.get("guild", 50)) + 8, 0, 100)
 	var gift: String = str(target.get("gift_ingredient", ""))
 	if not gift.is_empty() and stock_by_id.has(gift):
 		stock_by_id[gift] = int(stock_by_id[gift]) + 1
@@ -216,8 +220,15 @@ func test_occult_with_litmus(ing_id: String) -> Dictionary:
 	}
 
 
-func dump_pot() -> void:
+func dump_pot() -> Dictionary:
+	var recycled_ing: String = ""
+	if not forensic_mode and pot_ingredients.size() >= 2:
+		slag_vat += 1
+		if slag_vat >= 3:
+			slag_vat = 0
+			recycled_ing = _award_slag_reagent()
 	_clear_pot_internal()
+	return {"ok": true, "slag_vat": slag_vat, "recycled_ingredient": recycled_ing}
 
 
 func serve_current_visitor() -> Dictionary:
@@ -230,7 +241,7 @@ func serve_current_visitor() -> Dictionary:
 		return {"ok": false, "error": "pot_empty"}
 
 	var res: Dictionary = VisitorResolver.evaluate_potion_for_visitor(
-		vis, pot_state.properties, pot_ingredients
+		vis, pot_state.properties, pot_ingredients, pot_potency
 	)
 	_apply_visitor_resolution(vis, res, pot_state.properties, pot_ingredients)
 	_clear_pot_internal()
@@ -285,24 +296,16 @@ func buy_upgrade(upgrade_id: String) -> Dictionary:
 	return {"ok": true, "gold": gold, "upgrade_id": upgrade_id}
 
 
-func bribe_watch() -> Dictionary:
-	var cost: int = int(_shop_cfg.get("bribe_cost", 18))
-	var red: int = int(_shop_cfg.get("bribe_suspicion_reduction", 22))
-	if gold < cost or suspicion <= 0:
-		return {"ok": false, "error": "cannot_bribe"}
-	gold -= cost
-	suspicion = clampi(suspicion - red, 0, 100)
-	return {"ok": true, "gold": gold, "suspicion": suspicion}
-
-
-func clear_guild_strike() -> Dictionary:
-	var cost: int = int(_shop_cfg.get("clear_strike_cost", 20))
-	if gold < cost or strikes <= 0:
-		return {"ok": false, "error": "cannot_clear_strike"}
-	gold -= cost
-	strikes = maxi(0, strikes - 1)
-	reputation = clampi(reputation + 8, 0, 100)
-	return {"ok": true, "gold": gold, "strikes": strikes}
+func perform_night_action(action: String) -> Dictionary:
+	if phase != "night":
+		return {"ok": false, "error": "not_night"}
+	if action == "bribe":
+		return _night_bribe_watch()
+	if action == "clear_strike":
+		return _night_clear_strike()
+	if action.begins_with("exp_"):
+		return _night_run_expedition(action)
+	return {"ok": false, "error": "unknown_night_action"}
 
 
 func pay_rent_and_start_next_day() -> Dictionary:
@@ -315,12 +318,19 @@ func pay_rent_and_start_next_day() -> Dictionary:
 
 	var campaign_days: int = int(_shop_cfg.get("campaign_days", 7))
 	if day >= campaign_days and not endless_mode:
-		phase = "victory"
+		phase = (
+			"victory_detective"
+			if bool(nemesis_state.get("unmasked", false))
+			else "victory"
+		)
 		return {"ok": true, "phase": phase}
 
 	day += 1
 	phase = "day"
 	forensic_mode = false
+	expedition_done = false
+	if int(factions.get("watch", 50)) >= 70:
+		suspicion = clampi(suspicion - 8, 0, 100)
 	if reputation <= int(_shop_cfg.get("low_rep_threshold", 25)):
 		suspicion = clampi(suspicion + int(_shop_cfg.get("low_rep_morning_suspicion", 5)), 0, 100)
 	today_news.clear()
@@ -335,6 +345,7 @@ func continue_endless_after_victory() -> void:
 	day += 1
 	phase = "day"
 	forensic_mode = false
+	expedition_done = false
 	today_news.clear()
 	last_visitor_feedback.clear()
 	_clear_pot_internal()
@@ -343,17 +354,15 @@ func continue_endless_after_victory() -> void:
 
 func to_dict() -> Dictionary:
 	return {
-		"day": day,
-		"phase": phase,
-		"endless_mode": endless_mode,
-		"gold": gold,
-		"reputation": reputation,
-		"suspicion": suspicion,
-		"strikes": strikes,
-		"clean_streak": clean_streak,
-		"total_quests_served": total_quests_served,
+		"day": day, "phase": phase, "endless_mode": endless_mode,
+		"gold": gold, "reputation": reputation, "suspicion": suspicion,
+		"strikes": strikes, "clean_streak": clean_streak,
+		"slag_vat": slag_vat, "expedition_done": expedition_done,
+		"total_quests_served": total_quests_served, "visitor_idx": visitor_idx,
 		"stock_by_id": stock_by_id.duplicate(true),
 		"upgrades_owned": upgrades_owned.duplicate(true),
+		"factions": factions.duplicate(true),
+		"nemesis_state": nemesis_state.duplicate(true),
 		"daily_bounties": daily_bounties.duplicate(true),
 		"forensic_case": forensic_case.duplicate(true),
 		"city_event": city_event.duplicate(true),
@@ -361,7 +370,6 @@ func to_dict() -> Dictionary:
 		"discovered_recipes": discovered_recipes.duplicate(true),
 		"today_news": today_news.duplicate(true),
 		"chronicle_history": chronicle_history.duplicate(true),
-		"visitor_idx": visitor_idx,
 		"seen_visitor_ids": _seen_visitor_ids.duplicate(true),
 	}
 
@@ -377,10 +385,16 @@ func restore_from_dict(data: Dictionary) -> void:
 	suspicion = int(data.get("suspicion", 15))
 	strikes = int(data.get("strikes", 0))
 	clean_streak = int(data.get("clean_streak", 0))
+	slag_vat = int(data.get("slag_vat", 0))
+	expedition_done = bool(data.get("expedition_done", false))
 	total_quests_served = int(data.get("total_quests_served", 0))
 	forensic_mode = false
 	stock_by_id = data.get("stock_by_id", stock_by_id).duplicate(true)
 	upgrades_owned = data.get("upgrades_owned", {}).duplicate(true)
+	if data.has("factions"):
+		factions = data.get("factions", {}).duplicate(true)
+	if data.has("nemesis_state"):
+		nemesis_state = data.get("nemesis_state", {}).duplicate(true)
 	revealed_occult = data.get("revealed_occult", {}).duplicate(true)
 	discovered_recipes = data.get("discovered_recipes", []).duplicate(true)
 	today_news = data.get("today_news", []).duplicate(true)
@@ -418,23 +432,24 @@ func _pour_first_ingredient(
 		)
 	pot_ingredients.append(ing_id)
 	pot_state = MixtureState.from_properties(start_props, 0)
+	pot_potency.clear()
+	for p in pot_state.properties:
+		pot_potency[p] = 1
 	var vol: int = int(ing_meta.get("volatile", 0))
 	if bool(ing_meta.get("is_occult", false)) and not forensic_mode:
 		vol -= int(city_event.get("occult_calm", 0))
 	pot_instability = maxi(0, vol)
 	return {
-		"ok": true,
-		"exploded": false,
-		"properties": pot_state.properties.duplicate(),
-		"instability": pot_instability,
-		"revealed_secret": newly_revealed_secret,
-		"transitions": [],
+		"ok": true, "exploded": false, "properties": pot_state.properties.duplicate(),
+		"potency": pot_potency.duplicate(), "instability": pot_instability,
+		"revealed_secret": newly_revealed_secret, "transitions": [],
 	}
 
 
 func _pour_subsequent_ingredient(
 	ing_id: String, ing_meta: Dictionary, newly_revealed_secret: Dictionary
 ) -> Dictionary:
+	var prev_props: Array = pot_state.properties.duplicate()
 	var step_res: Dictionary = ReactionRuleEngine.apply_step(
 		pot_state, ing_id, _ingredients_by_id, _world_def.get("rules", []), _max_props
 	)
@@ -457,21 +472,59 @@ func _pour_subsequent_ingredient(
 		vol_delta -= int(city_event.get("occult_calm", 0))
 	pot_instability = maxi(0, pot_instability + vol_delta)
 
-	var exp_thresh: int = 3 if forensic_mode else get_explosion_threshold()
-	if pot_instability >= exp_thresh:
+	if pot_instability >= get_explosion_threshold():
 		return _trigger_pot_explosion("instability")
 
 	pot_ingredients.append(ing_id)
 	pot_state = next_state
+	pot_potency = NemesisArc.compute_next_potency(
+		pot_potency, prev_props, pot_state.properties, ing_meta, step_res.get("transitions", [])
+	)
 	_record_discovered_transitions(step_res.get("transitions", []))
 	return {
-		"ok": true,
-		"exploded": false,
-		"properties": pot_state.properties.duplicate(),
-		"instability": pot_instability,
-		"revealed_secret": newly_revealed_secret,
-		"transitions": step_res.get("transitions", []),
+		"ok": true, "exploded": false, "properties": pot_state.properties.duplicate(),
+		"potency": pot_potency.duplicate(), "instability": pot_instability,
+		"revealed_secret": newly_revealed_secret, "transitions": step_res.get("transitions", []),
 	}
+
+
+func _apparatus_vent() -> Dictionary:
+	if pot_instability <= 0:
+		return {"ok": false, "error": "already_stable"}
+	apparatus_left -= 1
+	pot_instability = maxi(0, pot_instability - 1)
+	return {"ok": true, "action": "vent", "instability": pot_instability}
+
+
+func _apparatus_distill() -> Dictionary:
+	var filtered: String = _strip_first_base_impurity()
+	if filtered.is_empty():
+		return {"ok": false, "error": "no_base_impurity"}
+	apparatus_left -= 1
+	pot_potency.erase(filtered)
+	return {"ok": true, "action": "distill", "removed": filtered, "properties": pot_state.properties.duplicate()}
+
+
+func _apparatus_concentrate() -> Dictionary:
+	if pot_instability + 1 >= get_explosion_threshold():
+		return {"ok": false, "error": "too_unstable"}
+	var vis: Dictionary = get_current_visitor()
+	var pref: Array = vis.get("wanted", []) + vis.get("twist", {}).get("required", [])
+	var best_prop: String = ""
+	var best_score: int = -1
+	for p in pot_state.properties:
+		if int(pot_potency.get(p, 1)) >= 2:
+			continue
+		var sc: int = int(_properties_by_id.get(p, {}).get("tier", 0)) + (10 if pref.has(p) else 0)
+		if sc > best_score:
+			best_score = sc
+			best_prop = p
+	if best_prop.is_empty():
+		return {"ok": false, "error": "already_max_potency"}
+	apparatus_left -= 1
+	pot_instability += 1
+	pot_potency[best_prop] = 2
+	return {"ok": true, "action": "concentrate", "boosted": best_prop, "instability": pot_instability}
 
 
 func _strip_first_base_impurity() -> String:
@@ -484,6 +537,62 @@ func _strip_first_base_impurity() -> String:
 			pot_state = MixtureState.from_properties(cur_props, pot_state.operation_count)
 			return imp
 	return ""
+
+
+func _award_slag_reagent() -> String:
+	var pick: String = NemesisArc.roll_slag_reagent(_world_def, _ingredients_list, day, total_quests_served)
+	if not pick.is_empty():
+		stock_by_id[pick] = int(stock_by_id.get(pick, 0)) + 1
+	return pick
+
+
+func _night_bribe_watch() -> Dictionary:
+	var cost: int = int(_shop_cfg.get("bribe_cost", 18))
+	var red: int = int(_shop_cfg.get("bribe_suspicion_reduction", 22))
+	if gold < cost or suspicion <= 0:
+		return {"ok": false, "error": "cannot_bribe"}
+	gold -= cost
+	suspicion = clampi(suspicion - red, 0, 100)
+	return {"ok": true, "gold": gold, "suspicion": suspicion}
+
+
+func _night_clear_strike() -> Dictionary:
+	var cost: int = int(_shop_cfg.get("clear_strike_cost", 20))
+	if gold < cost or strikes <= 0:
+		return {"ok": false, "error": "cannot_clear_strike"}
+	gold -= cost
+	strikes = maxi(0, strikes - 1)
+	reputation = clampi(reputation + 8, 0, 100)
+	return {"ok": true, "gold": gold, "strikes": strikes}
+
+
+func _night_run_expedition(kind: String) -> Dictionary:
+	if expedition_done:
+		return {"ok": false, "error": "already_sent"}
+	var res: Dictionary = NemesisArc.resolve_expedition(_world_def, _ingredients_list, day, kind)
+	if not bool(res.get("ok", false)):
+		return res
+	var cost: int = int(res.get("cost", 8))
+	if gold < cost:
+		return {"ok": false, "error": "not_enough_gold"}
+	gold -= cost
+	expedition_done = true
+	for item_id in res.get("loot", []):
+		var sid: String = str(item_id)
+		stock_by_id[sid] = int(stock_by_id.get(sid, 0)) + 1
+	var sus_d: int = int(res.get("suspicion_delta", 0))
+	if sus_d > 0:
+		sus_d = _scale_positive_suspicion(sus_d)
+	suspicion = clampi(suspicion + sus_d, 0, 100)
+	var clue_add: int = int(res.get("clue_add", 0))
+	if clue_add > 0 and not nemesis_state.is_empty():
+		nemesis_state["clues_found"] = mini(3, int(nemesis_state.get("clues_found", 0)) + clue_add)
+	return {
+		"ok": true,
+		"loot": res.get("loot", []),
+		"clue_added": clue_add > 0,
+		"clues_found": int(nemesis_state.get("clues_found", 0)),
+	}
 
 
 func _toggle_forensic_workbench() -> Dictionary:
@@ -542,6 +651,10 @@ func _finalize_forensic_success(ev: Dictionary) -> Dictionary:
 	gold += pay
 	reputation = clampi(reputation + 10, 0, 100)
 	suspicion = clampi(suspicion - relief, 0, 100)
+	factions["watch"] = clampi(int(factions.get("watch", 50)) + 14, 0, 100)
+	var prev_c: int = int(nemesis_state.get("clues_found", 0))
+	if not nemesis_state.is_empty() and prev_c < 3:
+		nemesis_state["clues_found"] = prev_c + 1
 	var t_ru: String = str(forensic_case.get("title_ru", ""))
 	var t_en: String = str(forensic_case.get("title_en", ""))
 	var item: Dictionary = {
@@ -551,7 +664,14 @@ func _finalize_forensic_success(ev: Dictionary) -> Dictionary:
 	}
 	today_news.append(item)
 	chronicle_history.append(item)
-	return {"ok": true, "solved": true, "pay": pay, "suspicion_relief": relief, "eval": ev}
+	return {
+		"ok": true,
+		"solved": true,
+		"pay": pay,
+		"suspicion_relief": relief,
+		"nemesis_clue_unlocked": int(nemesis_state.get("clues_found", 0)) > prev_c,
+		"eval": ev,
+	}
 
 
 func _finalize_forensic_mismatch(ev: Dictionary) -> Dictionary:
@@ -586,31 +706,19 @@ func _scale_positive_suspicion(delta: int) -> int:
 func _trigger_pot_explosion(reason: String) -> Dictionary:
 	_clear_pot_internal()
 	if forensic_mode:
-		return {
-			"ok": true,
-			"exploded": true,
-			"reason": reason,
-			"suspicion_added": 0,
-			"suspicion": suspicion,
-			"phase": phase,
-		}
+		return {"ok": true, "exploded": true, "reason": reason, "suspicion_added": 0, "suspicion": suspicion, "phase": phase}
 	var pen: int = _scale_positive_suspicion(int(_shop_cfg.get("explosion_suspicion_penalty", 14)))
 	suspicion = clampi(suspicion + pen, 0, 100)
+	factions["watch"] = clampi(int(factions.get("watch", 50)) - 5, 0, 100)
 	if suspicion >= 100:
 		phase = "defeat_arrest"
-	return {
-		"ok": true,
-		"exploded": true,
-		"reason": reason,
-		"suspicion_added": pen,
-		"suspicion": suspicion,
-		"phase": phase,
-	}
+	return {"ok": true, "exploded": true, "reason": reason, "suspicion_added": pen, "suspicion": suspicion, "phase": phase}
 
 
 func _clear_pot_internal() -> void:
 	pot_ingredients.clear()
 	pot_state = MixtureState.new([], 0)
+	pot_potency.clear()
 	pot_instability = 0
 
 
@@ -633,7 +741,11 @@ func _drops_per_visitor() -> int:
 
 func _apparatus_per_visitor() -> int:
 	var base_a: int = int(_shop_cfg.get("free_apparatus_per_visitor", 1))
-	return base_a + (1 if upgrades_owned.has("upg_retort") else 0)
+	if upgrades_owned.has("upg_retort"):
+		base_a += 1
+	if int(factions.get("guild", 50)) >= 70:
+		base_a += 1
+	return base_a
 
 
 func _build_day_visitors() -> void:
@@ -644,7 +756,10 @@ func _build_day_visitors() -> void:
 	)
 	day_queue.clear()
 
-	# 1. Include 1 signature handcrafted story visitor first
+	# Inject Nemesis Showdown on Day 6–7 if not yet confronted!
+	if day >= 6 and not nemesis_state.is_empty() and not bool(nemesis_state.get("confronted", false)):
+		day_queue.append(NemesisArc.build_nemesis_visitor(nemesis_state))
+
 	var eligible_unseen: Array = []
 	var eligible_any: Array = []
 	for v in _visitors_catalog:
@@ -655,12 +770,11 @@ func _build_day_visitors() -> void:
 	var shuf_story: Array = rng.shuffle_copy(
 		eligible_unseen if not eligible_unseen.is_empty() else eligible_any
 	)
-	if not shuf_story.is_empty():
+	if not shuf_story.is_empty() and day_queue.size() < per_day:
 		day_queue.append(shuf_story[0])
 
-	# 2. Fill remaining slots from the 24,000+ solver-verified QuestComposer pool!
 	var slot: int = 1
-	while day_queue.size() < per_day and slot <= per_day + 4:
+	while day_queue.size() < per_day and slot <= per_day + 5:
 		var pvis: Dictionary = QuestComposer.compose_procedural_visitor(
 			_world_def, _quest_grammar, _ingredients_by_id, day, slot, _seen_visitor_ids
 		)
@@ -668,7 +782,6 @@ func _build_day_visitors() -> void:
 		if not pvis.is_empty() and not _queue_has_id(str(pvis.get("id", ""))):
 			day_queue.append(pvis)
 
-	# Fallback if quest_grammar wasn't passed (e.g. legacy unit tests)
 	for cand in shuf_story:
 		if day_queue.size() >= per_day:
 			break
@@ -695,8 +808,10 @@ func _calc_ingredient_cost(ing_id: String) -> int:
 	var disc_cat: String = str(city_event.get("discount_cat", ""))
 	if disc_cat == "occult" and bool(ing.get("is_occult", false)):
 		cost -= 3
-	elif not disc_cat.is_empty() and (str(ing.get("category", "")) == disc_cat or str(ing.get("category", "")) == "fungi"):
+	elif not disc_cat.is_empty() and str(ing.get("category", "")) == disc_cat:
 		cost -= 1
+	if bool(ing.get("is_occult", false)) and int(factions.get("syndicate", 50)) >= 70:
+		cost -= 2
 	if reputation >= int(_shop_cfg.get("high_rep_threshold", 75)):
 		cost -= 1
 	return maxi(1, cost)
@@ -717,8 +832,17 @@ func _compute_event_adjusted_pay(
 		if pot_props.has(str(bp)):
 			p *= float(city_event.get("pay_mult", 1.0))
 			break
-	if outcome == "twist" and city_event.has("twist_mult"):
-		p *= float(city_event.get("twist_mult", 1.0))
+	if outcome == "twist":
+		if city_event.has("twist_mult"):
+			p *= float(city_event.get("twist_mult", 1.0))
+		if int(factions.get("syndicate", 50)) >= 70:
+			p *= 1.2
+
+	if outcome == "clean" or outcome == "twist":
+		for k in pot_potency.keys():
+			if int(pot_potency[k]) >= 2:
+				p *= 1.2
+				break
 
 	var final_p: int = int(round(p))
 	if outcome == "clean":
@@ -736,8 +860,15 @@ func _apply_visitor_resolution(
 ) -> void:
 	_seen_visitor_ids[str(vis.get("id", ""))] = true
 	total_quests_served += 1
-
 	var outcome: String = str(res.get("outcome", ""))
+
+	if bool(vis.get("is_nemesis", false)):
+		nemesis_state["confronted"] = true
+		if outcome == "twist":
+			nemesis_state["unmasked"] = true
+		elif outcome == "clean":
+			nemesis_state["colluded"] = true
+
 	var final_pay: int = _compute_event_adjusted_pay(
 		int(res.get("pay", 0)), outcome, pot_props, used_ings
 	)
@@ -756,6 +887,7 @@ func _apply_visitor_resolution(
 	suspicion = clampi(
 		suspicion + _scale_positive_suspicion(int(res.get("suspicion_delta", 0))), 0, 100
 	)
+	NemesisArc.apply_visitor_factions(factions, vis, res)
 	_update_strikes_and_streak(int(res.get("strike_delta", 0)), outcome)
 
 	var gift: String = str(res.get("gift_ingredient", ""))
@@ -775,6 +907,8 @@ func _settle_fine_or_confiscate(base_fine: int) -> String:
 		gold -= base_fine
 		return ""
 	gold = 0
+	if int(factions.get("watch", 50)) >= 70:
+		return ""
 	return _confiscate_one_bottle()
 
 
@@ -792,34 +926,19 @@ func _update_strikes_and_streak(strike_add: int, outcome: String) -> void:
 
 
 func _store_feedback_and_news(
-	vis: Dictionary,
-	res: Dictionary,
-	outcome: String,
-	final_pay: int,
-	base_fine: int,
-	confiscated_ing: String,
-	gift: String
+	vis: Dictionary, res: Dictionary, outcome: String, final_pay: int,
+	base_fine: int, confiscated_ing: String, gift: String
 ) -> void:
 	last_visitor_feedback = {
-		"visitor_name_ru": vis.get("name_ru", ""),
-		"visitor_name_en": vis.get("name_en", ""),
-		"portrait": vis.get("portrait", "🧪"),
-		"outcome": outcome,
-		"pay": final_pay,
-		"fine": base_fine,
-		"strike_delta": int(res.get("strike_delta", 0)),
-		"confiscated_ingredient": confiscated_ing,
-		"gift_ingredient": gift,
-		"reply_ru": res.get("reply_ru", ""),
-		"reply_en": res.get("reply_en", ""),
+		"visitor_name_ru": vis.get("name_ru", ""), "visitor_name_en": vis.get("name_en", ""),
+		"portrait": vis.get("portrait", "🧪"), "outcome": outcome,
+		"pay": final_pay, "fine": base_fine, "strike_delta": int(res.get("strike_delta", 0)),
+		"confiscated_ingredient": confiscated_ing, "gift_ingredient": gift,
+		"reply_ru": res.get("reply_ru", ""), "reply_en": res.get("reply_en", ""),
 	}
 	var n_ru: String = str(res.get("news_ru", ""))
 	if not n_ru.is_empty():
-		var item: Dictionary = {
-			"day": day,
-			"news_ru": n_ru,
-			"news_en": str(res.get("news_en", "")),
-		}
+		var item: Dictionary = {"day": day, "news_ru": n_ru, "news_en": str(res.get("news_en", ""))}
 		today_news.append(item)
 		chronicle_history.append(item)
 
